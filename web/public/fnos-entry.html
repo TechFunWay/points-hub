@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>使用飞牛 NAS 登录 · 积分管家</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 20px; color: #1f2340;
+      background: linear-gradient(160deg, #fff4ec 0%, #efeaff 55%, #e8f0ff 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+    .card { width: min(420px, 100%); padding: 28px 24px; border-radius: 20px; background: #fff;
+      box-shadow: 0 18px 50px rgba(79, 70, 229, .14), 0 2px 8px rgba(79, 70, 229, .06); text-align: center; }
+    .logo { width: 64px; height: 64px; margin: 0 auto 14px; display: block; border-radius: 16px; }
+    h1 { margin: 0 0 8px; font-size: 20px; letter-spacing: .2px; }
+    p { margin: 0; color: #5b6180; font-size: 13px; line-height: 1.7; }
+    .who { margin: 16px 0; padding: 12px; border-radius: 12px; background: #f5f6ff; font-size: 14px; }
+    .who b { color: #4f46e5; }
+    .btns { display: flex; gap: 10px; margin-top: 16px; }
+    button, a.btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; height: 40px;
+      border: 0; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; text-decoration: none; }
+    button.pri { color: #fff; background: linear-gradient(135deg, #4f46e5, #7c3aed); }
+    button.gh, a.btn { color: #4f46e5; background: #eef0ff; }
+    button:disabled { opacity: .55; cursor: default; }
+    .err { color: #b91c1c; }
+    .hide { display: none !important; }
+    .tiny { font-size: 11px; color: #8a8fa8; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <img class="logo" src="favicon-192.png" alt="积分管家">
+    <h1>使用飞牛 NAS 登录</h1>
+    <p id="status">正在确认当前飞牛账号…</p>
+    <div id="who" class="who hide">将以飞牛账号 <b id="whoName"></b> 登录积分管家后台</div>
+    <p id="hint" class="tiny hide">该账号需要先绑定一个管理员账号：登录页里点「使用飞牛 NAS 登录」，未绑定时会给出绑定表单。</p>
+    <div id="btns" class="btns hide">
+      <button id="cancel" class="gh" type="button">取消</button>
+      <button id="ok" class="pri" type="button">确认登录</button>
+    </div>
+    <div id="fallback" class="btns hide"><a class="btn" id="toLogin" href="#/a/login">去登录页</a></div>
+  </main>
+  <script>
+  // 飞牛桌面「积分管家 飞牛登录」隐藏入口的落地页。
+  // 本应用网关域会话走 HttpOnly Cookie（见 server/pointshub/session_channel.go），
+  // 所以这里不做票据跳转、也不离开网关源：拿到网关注入的飞牛身份后，
+  // 由用户点了「确认登录」才调 /api/auth/fnos/login（显式确认口径），成功直接进后台。
+  document.addEventListener('DOMContentLoaded', async function () {
+    var status = document.getElementById('status');
+    var who = document.getElementById('who');
+    var whoName = document.getElementById('whoName');
+    var btns = document.getElementById('btns');
+    var fallback = document.getElementById('fallback');
+    var hint = document.getElementById('hint');
+    var ok = document.getElementById('ok');
+    function fail(msg, showFallback) {
+      status.className = 'err';
+      status.textContent = msg;
+      btns.classList.add('hide');
+      if (showFallback) fallback.classList.remove('hide');
+    }
+    var identity = null;
+    try {
+      // 相对路径自动落在 /app/techfunway-points-hub/ 网关前缀下
+      var r = await fetch('api/auth/fnos/identity', { method: 'POST', credentials: 'same-origin' });
+      var d = await r.json();
+      if (!r.ok || d.code !== 0) throw new Error((d && d.message) || '未获取到飞牛 NAS 账号');
+      identity = d.data && d.data.fnos_username ? d.data.fnos_username : '';
+    } catch (e) {
+      fail(e.message || '未获取到飞牛 NAS 账号，请从飞牛桌面中的应用图标重新打开。', true);
+      return;
+    }
+    whoName.textContent = identity || '未知账号';
+    status.textContent = '确认后将以该飞牛账号登录积分管家后台。';
+    who.classList.remove('hide');
+    btns.classList.remove('hide');
+    document.getElementById('cancel').addEventListener('click', function () {
+      window.location.replace('./#/a/login');
+    });
+    ok.addEventListener('click', async function () {
+      ok.disabled = true;
+      status.className = '';
+      status.textContent = '正在登录…';
+      try {
+        var r2 = await fetch('api/auth/fnos/login', { method: 'POST', credentials: 'same-origin' });
+        var d2 = await r2.json().catch(function () { return {}; });
+        if (r2.ok && d2.code === 0 && !(d2.data && d2.data.binding_required)) {
+          // 网关域靠 HttpOnly Cookie 认证，但 SPA 路由守卫还要看本地有没有令牌，
+          // 不写的话会立刻被弹回登录页（2026-12-14 实测）。
+          if (d2.data && d2.data.token) localStorage.setItem('ph.admin.token', d2.data.token);
+          window.location.replace('./#/a/overview');
+          return;
+        }
+        // 未绑定的飞牛账号：回到登录页，那里有「绑定已有管理员」表单（不自动建号）
+        status.className = 'err';
+        status.textContent = '这个飞牛账号还没绑定管理员账号。';
+        hint.classList.remove('hide');
+        btns.classList.add('hide');
+        fallback.classList.remove('hide');
+      } catch (e) {
+        fail('登录失败，请稍后重试，或回到登录页用应用账号登录。', true);
+      } finally { ok.disabled = false; }
+    });
+  });
+  </script>
+</body>
+</html>

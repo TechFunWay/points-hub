@@ -1,0 +1,27 @@
+appname                    = techfunway-points-hub
+version                    = 0.1.0
+display_name               = 积分管家
+desc                       = 面向工厂班组与会员运营的通用积分与激励平台：成员档案与分组、积分奖惩与流水、扫码带出成员、礼品兑换审核、成员端积分商城与查询码轻入口。
+source                     = thirdparty
+platform                   = x86
+maintainer                 = 科技智趣坊
+maintainer_url             = https://github.com/TechFunWay/points-hub
+distributor                = 科技智趣坊
+distributor_url            = https://techfunway.wycto.cn
+os_min_version             = 1.0.0
+ctl_stop                   = true
+desktop_uidir              = ui
+desktop_applaunchname      = techfunway-points-hub.main
+service_port               = 8915
+checkport                  = false
+disable_authorization_path = false
+changelog                  = """
+v0.1.0 更新：
+- 【新增】支持飞牛统一网关模式：从 NAS 桌面图标打开也能登录使用（会话 Cookie + X-App-Token 双通道），局域网直连 `IP:8915` 用法不变（含飞牛登录跳板页）。
+- 【新增】后台登录页「使用飞牛 NAS 登录」：点确认后才使用飞牛身份；未绑定的飞牛账号引导绑定已有管理员，不自动建号。
+- 【新增】登录是否需要验证码改为系统配置控制，默认需要；关闭后管理端、成员端与查询码页免验证码，失败锁定与限流照常生效。
+- 【新增】首个可安装版本：成员档案与批量导入、积分奖惩与流水、扫码带出成员、礼品兑换审核、成员端商城与查询码轻入口；另有三套场景模板与 22 项业务配置。
+- 【改进】备份可整目录导出，支持从本地上传备份恢复，恢复前自动生成安全快照。
+- 【修复】兑换申请在审核期间额度不生效、可反复提交：提交即冻结积分，通过转正、驳回原额返还。
+- 【优化】手机端紧凑化：控件缩小、行高收紧，管理端列表自动切成卡片，登录与查询页首屏居中。
+"""

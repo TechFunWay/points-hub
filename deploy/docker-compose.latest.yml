@@ -1,0 +1,12 @@
+services:
+  points-hub:
+    image: techfunways/points-hub:latest
+    container_name: points-hub
+    restart: unless-stopped
+    ports:
+      - "8915:8915"
+    volumes:
+      - ./data:/app/data
+    environment:
+      TZ: Asia/Shanghai
+      DEVICE_TYPE: docker

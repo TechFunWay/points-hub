@@ -1,0 +1,351 @@
+<script setup>
+import { ref, computed, onMounted } from 'vue';
+import Shell from './Shell.vue';
+import { call, upload, downloadFile } from '../../api.js';
+import { toast, confirmSheet, copyText as copyToClipboard, selectNodeText } from '../../ui.js';
+import Icon from '../../components/Icon.vue';
+import QrCode from '../../components/QrCode.vue';
+import DataList from '../../components/DataList.vue';
+import { printCard } from '../../print.js';
+import { terms } from '../../terms.js';
+
+const rows = ref([]);
+const kw = ref('');
+const neg = ref(false);
+const showAdd = ref(false);
+const moreOpen = ref(false);
+const add = ref({ code: '', name: '', group_name: '' });
+const busy = ref(false);
+const page = ref(1);
+const size = 10;
+const total = ref(0);
+const loading = ref(false);
+const cols = computed(() => [
+  { key: 'member', label: terms.value.member, role: 'title' },
+  { key: 'group_name', label: terms.value.group, mobile: 'hide' },
+  { key: 'balance', label: '当前' + terms.value.points, class: 'num', metric: true },
+  { key: 'status', label: '状态', role: 'status' },
+  { key: 'credential', label: '查询码' },
+  { key: 'actions', label: '操作', role: 'actions', align: 'right' },
+]);
+
+async function load() {
+  loading.value = true;
+  try {
+    let url = `/pointshub/admin/members?page=${page.value}&size=${size}&q=` + encodeURIComponent(kw.value);
+    if (neg.value) url += '&negative=1';
+    const d = await call(url, { admin: true });
+    rows.value = d.items || [];
+    total.value = d.total || 0;
+  } catch (e) { rows.value = []; total.value = 0; } finally { loading.value = false; }
+}
+// 轻入口方式：决定入口码形态与扫码后是否直登，所有二维码文案都跟随该配置。
+const credMode = ref('query_code');
+async function loadCredMode() {
+  try {
+    const cfg = await call('/business-configs', { admin: true, quiet: true });
+    const row = (cfg.items || []).find((x) => x.key === 'credential_mode');
+    credMode.value = row && row.value ? row.value : 'query_code';
+  } catch (e) { /* 读取失败按统一码+查询码兜底 */ }
+}
+// 用条件返回而不是带接口键名的对象字面量：`account_password:` 这类键名会被脱敏扫描
+// 误判成「口令字面量」，值其实只是页面提示文案。文案与按 credMode 选值的行为不变。
+const qrHint = computed(() => {
+  if (credMode.value === 'personal_qrcode') return '成员扫码即识别身份，直接进入成员端';
+  if (credMode.value === 'query_code') return '成员扫码后进入查询页，需输入本人查询码，不会直接进入';
+  return '此码仅供管理员扫码录分，成员端请用账号密码登录';
+});
+const qrHow = computed(() => {
+  if (credMode.value === 'personal_qrcode') return '扫码直接进入成员端';
+  if (credMode.value === 'query_code') return '成员扫码需输入本人查询码';
+  return '仅供管理员扫码录分';
+});
+
+onMounted(() => { load(); loadCredMode(); });
+function search() { page.value = 1; load(); }
+function flip(n) { page.value = Math.max(1, Math.min(Math.ceil(total.value / size) || 1, page.value + n)); load(); }
+// 余额按正负着色：正数绿色、负数红色、0 保持中性。
+function balanceStyle(n) {
+  if (n < 0) return 'color:var(--bad);font-weight:800';
+  if (n > 0) return 'color:var(--ok);font-weight:800';
+  return 'font-weight:800';
+}
+
+// 新凭证弹窗：常驻不自动关闭，方便复制或截图
+const cred = ref(null);
+const credCodeEl = ref(null);
+const credUrlEl = ref(null);
+const qrUrlEl = ref(null);
+const entryUrlEl = ref(null);
+function personalUrl(token) { return window.location.origin + window.location.pathname + '#/s/' + token; }
+// 复制失败时自动选中对应文本节点，移动端长按即可复制。
+async function copyText(text, label, node) {
+  if (await copyToClipboard(text)) { toast(label + '已复制'); return; }
+  if (selectNodeText(node)) toast('已自动选中，长按复制即可');
+  else toast('复制失败，请长按手动选择');
+}
+
+async function addOne() {
+  busy.value = true;
+  try {
+    const d = await call('/pointshub/admin/members', { method: 'POST', body: add.value, admin: true });
+    cred.value = { title: terms.value.member + '已创建', name: d.name, code: d.code, credential: d.credential, url: d.personal_token ? personalUrl(d.personal_token) : '', note: '请把查询码与个人码交给本人保管。' };
+    add.value = { code: '', name: '', group_name: '' };
+    showAdd.value = false;
+    load();
+  } catch (e) { /* toast 已提示 */ } finally { busy.value = false; }
+}
+async function toggle(m) {
+  if (m.status === 'active' && !(await confirmSheet('停用' + terms.value.member, '停用后不能再录积分与登录，历史流水保留。', '确认停用'))) return;
+  await call('/pointshub/admin/members/' + m.id, { method: 'PATCH', body: { status: m.status === 'active' ? 'disabled' : 'active' }, admin: true });
+  toast('已更新'); load();
+}
+async function reset(m) {
+  if (!(await confirmSheet('重置凭证', '查询码与个人码都会重新生成，旧凭证立即失效。', '确认重置'))) return;
+  const d = await call('/pointshub/admin/members/' + m.id + '/reset-credential', { method: 'POST', body: {}, admin: true });
+  cred.value = { title: '凭证已重置', name: m.name, code: m.code, credential: d.credential, url: d.personal_token ? personalUrl(d.personal_token) : '', note: '旧查询码与个人码已立即失效。' };
+  load();
+}
+
+// 成员流水抽屉
+const detail = ref(null); const ledger = ref([]); const pw = ref(''); const showPw = ref(false);
+async function openLedger(m) {
+  detail.value = m; ledger.value = []; showPw.value = false; pw.value = '';
+  const d = await call('/pointshub/admin/members/' + m.id + '/ledger?size=50', { admin: true });
+  ledger.value = d.items || [];
+}
+async function setPw() {
+  if (!pw.value || pw.value.length < 8) return toast('密码至少 8 位');
+  await call('/pointshub/admin/members/' + detail.value.id + '/password', { method: 'POST', body: { password: pw.value }, admin: true });
+  pw.value = ''; showPw.value = false; toast('密码已重置，请告知本人');
+}
+
+// 个人二维码抽屉
+const qrMember = ref(null);
+async function openQr(m) {
+  qrMember.value = await call('/pointshub/admin/members/' + m.id + '/qrcode', { admin: true });
+}
+function printQr() {
+  const q = qrMember.value;
+  if (!q) return;
+  printCard({ title: q.name, subtitle: `${q.group_name || ''} · ${q.code}`, qr: q.url, lines: [`查询码 ${q.credential}`, qrHow.value], footer: '积分管家 · 个人码请本人保管，遗失可在后台重置' });
+}
+async function copyLink() {
+  await copyText(qrMember.value.url, '链接', qrUrlEl.value);
+}
+
+// 统一入口码：二维码内容固定指向 /#/q，扫码后由用户端按当前「成员使用方式」决定显示查询页还是登录页。
+const entry = ref(null); const showEntry = ref(false); const entryMode = ref('account_password');
+const entryCopy = computed(() => {
+  if (entryMode.value === 'query_code') {
+    return {
+      title: '扫码查我的' + terms.value.points,
+      sub: '全员扫同一个码，输入各自的查询码查看' + terms.value.points,
+      lines: ['第一步：手机扫码打开查询页', '第二步：输入本人查询码', '第三步：查看' + terms.value.points + '明细与' + terms.value.reward + '商城'],
+      footer: '查询码由管理员发放，请本人保管；兑换需管理员确认后发放',
+    };
+  }
+  const label = entryMode.value === 'employee_password' ? '工号' : '账号';
+  return {
+    title: '扫码登录积分管家',
+    sub: '全员扫同一个码，打开' + label + '密码登录页',
+    lines: ['第一步：手机扫码打开登录页', '第二步：输入' + label + '和密码', '第三步：查看' + terms.value.points + '明细与' + terms.value.reward + '商城'],
+    footer: label + '和密码由管理员发放，请本人保管',
+  };
+});
+async function openEntry() {
+  try {
+    const cfg = await call('/business-configs', { admin: true, quiet: true });
+    const row = (cfg.items || []).find((x) => x.key === 'member_login_mode');
+    entryMode.value = row ? row.value : 'account_password';
+  } catch (e) { entryMode.value = 'account_password'; }
+  entry.value = await call('/pointshub/admin/entry-code', { admin: true });
+  showEntry.value = true;
+}
+function printEntry() {
+  if (!entry.value) return;
+  const c = entryCopy.value;
+  printCard({ title: c.title, subtitle: c.sub, qr: entry.value.url, lines: c.lines, footer: c.footer });
+}
+
+// CSV 导入
+const importResult = ref(null);
+async function csv(e) {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const fd = new FormData(); fd.append('file', f);
+  try {
+    const d = await upload('/pointshub/admin/members/import', fd, { admin: true });
+    importResult.value = d;
+    toast(`导入成功 ${d.success} 条，失败 ${d.failed} 条`);
+    load();
+  } catch (err) { /* toast 已提示 */ } finally { e.target.value = ''; }
+}
+function downloadTemplate() {
+  const content = '\uFEFF' + '编号,姓名,' + terms.value.group + '\r\nW0101,张三,冲压车间\r\nW0102,李四,质检部';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
+  a.download = terms.value.member + '导入模板.csv'; a.click(); URL.revokeObjectURL(a.href);
+}
+</script>
+
+<template>
+  <Shell>
+    <div class="pane">
+      <div class="pane-h">
+        <h3>{{ terms.member }}管理</h3>
+        <div class="mh-actions" :class="{ open: moreOpen }">
+          <button class="btn pri sm m-add" @click="showAdd = true">＋ 新增{{ terms.member }}</button>
+          <button class="btn gh sm m-more" @click="moreOpen = !moreOpen">{{ moreOpen ? '收起' : '更多' }}</button>
+          <div class="m-extra">
+            <button v-if="credMode === 'query_code'" class="btn gh sm" @click="openEntry"><Icon name="scan" style="width:14px;height:14px" />入口码</button>
+            <button class="btn gh sm" @click="downloadFile('/pointshub/admin/export/members', terms.member + '台账.csv')">导出 CSV</button>
+            <label class="btn gh sm" style="cursor:pointer"><Icon name="box" style="width:14px;height:14px" />CSV 导入<input type="file" accept=".csv" style="display:none" @change="csv" /></label>
+            <button class="btn gh sm" @click="downloadTemplate">下载模板</button>
+          </div>
+        </div>
+      </div>
+      <div class="toolrow">
+        <div class="msearch">
+          <Icon name="search" />
+          <input v-model="kw" :placeholder="'搜索编号 / 姓名 / ' + terms.group" @keyup.enter="search" />
+          <button type="button" class="mfilter" :class="{ on: neg }" @click="neg = !neg; search()">负分筛选</button>
+        </div>
+        <span class="tcount">共 {{ total }} 位{{ terms.member }}</span>
+      </div>
+      <DataList :columns="cols" :rows="rows" row-key="id" :loading="loading" :empty-text="'暂无' + terms.member + '，点右上新增或 CSV 导入'">
+        <template #cell-member="{ row: m }">
+          <span class="who"><span class="ua">{{ m.name[0] }}</span><span><b>{{ m.name }}</b><span>{{ m.code }}</span></span></span>
+        </template>
+        <template #mobile-title="{ row: m }">
+          <span class="ua">{{ m.name[0] }}</span>
+          <span class="dl-id"><b>{{ m.name }}</b><span>{{ m.code }} · {{ m.group_name || '未分组' }}</span></span>
+        </template>
+        <template #cell-balance="{ row: m }">
+          <b class="num" :style="balanceStyle(m.balance)">{{ m.balance }}</b>
+        </template>
+        <template #cell-status="{ row: m }">
+          <span class="pill" :class="m.status === 'active' ? 'ok' : 'no'">{{ m.status === 'active' ? '正常' : '停用' }}</span>
+        </template>
+        <template #cell-credential="{ row: m }">
+          <span class="kbadge">{{ m.status === 'active' ? '******' : '—' }}</span>
+        </template>
+        <template #cell-actions="{ row: m }">
+          <button class="btn gh sm" @click="openLedger(m)">流水</button>
+          <button class="btn gh sm" @click="openQr(m)">二维码</button>
+          <button class="btn gh sm" @click="toggle(m)">{{ m.status === 'active' ? '停用' : '启用' }}</button>
+          <button class="btn gh sm" @click="reset(m)">重置凭证</button>
+        </template>
+      </DataList>
+      <div class="pager" v-if="total > size">
+        <span>共 {{ total }} 人 · 第 {{ page }} / {{ Math.ceil(total / size) }} 页</span>
+        <div style="display:flex;gap:6px">
+          <button class="btn gh sm" :disabled="page <= 1" @click="flip(-1)">上一页</button>
+          <button class="btn gh sm" :disabled="page >= Math.ceil(total / size)" @click="flip(1)">下一页</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 成员流水 -->
+    <div v-if="detail" class="mask" @click.self="detail = null">
+      <div class="sheet" style="max-height:88vh;overflow-y:auto">
+        <div class="grab" />
+        <h3 style="font-weight:800">{{ detail.name }} · {{ detail.code }}</h3>
+        <div style="font-size:11px;color:var(--muted);margin:4px 0 12px">{{ detail.group_name }} · 当前余额 {{ detail.balance }}</div>
+        <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+          <button class="btn gh sm" @click="showPw = !showPw">设置密码</button>
+          <button class="btn gh sm" @click="downloadFile('/pointshub/admin/export/ledger?member_id=' + detail.id, terms.points + '流水_' + detail.code + '.csv')">导出此流水</button>
+        </div>
+        <div v-if="showPw" class="fld"><label>新密码（至少 8 位，账号密码 / 工号密码模式使用）</label><div style="display:flex;gap:8px"><input v-model="pw" type="text" placeholder="新密码" /><button class="btn pri sm" @click="setPw">保存</button></div></div>
+        <div style="max-height:44vh;overflow-y:auto">
+          <div v-for="l in ledger" :key="l.id" class="srow"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ l.reason || l.category }}</span><b class="num" :style="l.delta >= 0 ? 'color:var(--ok)' : 'color:var(--bad)'">{{ l.delta > 0 ? '+' + l.delta : l.delta }}</b></div>
+          <div v-if="!ledger.length" style="text-align:center;padding:20px;color:var(--muted);font-size:12px">暂无流水</div>
+        </div>
+        <button class="btn gh block" style="margin-top:12px" @click="detail = null">关闭</button>
+      </div>
+    </div>
+
+    <!-- 新增成员 -->
+    <div v-if="showAdd" class="mask" @click.self="showAdd = false">
+      <div class="sheet"><div class="grab" /><h3 style="font-weight:800">新增{{ terms.member }}</h3>
+        <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">查询码与个人码自动生成</div>
+        <div class="fld"><label>编号（工号）</label><input v-model="add.code" /></div>
+        <div class="fld"><label>姓名</label><input v-model="add.name" /></div>
+        <div class="fld"><label>{{ terms.group }}</label><input v-model="add.group_name" /></div>
+        <button class="btn pri block" :disabled="busy || !add.code || !add.name" @click="addOne">确认新增</button>
+      </div>
+    </div>
+
+    <!-- 个人二维码 -->
+    <div v-if="qrMember" class="mask" @click.self="qrMember = null">
+      <div class="sheet" style="max-height:90vh;overflow-y:auto">
+        <div class="grab" />
+        <h3 style="font-weight:800">{{ qrMember.name }} · {{ qrMember.code }}</h3>
+        <div style="font-size:11px;color:var(--muted);margin:4px 0 6px">{{ qrMember.group_name }} · 查询码 <b style="letter-spacing:1px">{{ qrMember.credential }}</b></div>
+        <div v-if="qrHint" class="entry-note" style="margin:0 0 12px">{{ qrHint }}</div>
+        <div style="display:flex;justify-content:center;padding:6px 0 2px"><QrCode :value="qrMember.url" :size="196" /></div>
+        <div ref="qrUrlEl" class="kbadge" style="word-break:break-all;margin:8px 0 14px;user-select:all;-webkit-user-select:all">{{ qrMember.url }}</div>
+        <div style="display:flex;gap:8px;margin-bottom:8px">
+          <button class="btn pri block" @click="printQr">打印工牌</button>
+          <button class="btn gh block" @click="copyLink">复制链接</button>
+        </div>
+        <button class="btn gh block" @click="qrMember = null">关闭</button>
+      </div>
+    </div>
+
+    <!-- 统一入口码 -->
+    <div v-if="showEntry" class="mask" @click.self="showEntry = false">
+      <div class="sheet" style="max-height:90vh;overflow-y:auto">
+        <div class="grab" />
+        <h3 style="font-weight:800">统一入口码</h3>
+        <div style="font-size:11px;color:var(--muted);margin:4px 0 12px">{{ entryCopy.sub }}</div>
+        <div style="display:flex;justify-content:center;padding:6px 0"><QrCode v-if="entry" :value="entry.url" :size="200" /></div>
+        <div ref="entryUrlEl" class="kbadge" style="word-break:break-all;margin:8px 0 6px;user-select:all;-webkit-user-select:all">{{ entry ? entry.url : '' }}</div>
+        <div class="entry-note">二维码链接固定不变，扫码后按当前「成员使用方式」显示查询页或登录页。</div>
+        <button class="btn pri block" @click="printEntry">打印公示海报</button>
+        <button v-if="entry" class="btn gh block" style="margin-top:8px" @click="copyText(entry.url, '入口码链接', entryUrlEl)">复制链接</button>
+        <button class="btn gh block" style="margin-top:8px" @click="showEntry = false">关闭</button>
+      </div>
+    </div>
+
+    <!-- 新凭证：常驻弹窗，点「我已保存，关闭」才消失 -->
+    <div v-if="cred" class="mask cred-mask">
+      <div class="sheet cred-sheet" role="dialog" aria-modal="true" style="max-height:92vh;overflow-y:auto">
+        <div class="grab" />
+        <h3 style="font-weight:800">{{ cred.title }}</h3>
+        <div class="cred-warn">{{ cred.note }}</div>
+        <div class="cred-box">
+          <div class="cred-who">{{ cred.name }} · {{ cred.code }}</div>
+          <div class="cred-label">查询码</div>
+          <div class="cred-code" ref="credCodeEl" style="user-select:all;-webkit-user-select:all">{{ cred.credential }}</div>
+        </div>
+        <div v-if="cred.url" style="display:flex;justify-content:center;padding:10px 0 2px"><QrCode :value="cred.url" :size="176" /></div>
+        <div v-if="cred.url" ref="credUrlEl" class="kbadge" style="word-break:break-all;margin:8px 0 12px;user-select:all;-webkit-user-select:all">{{ cred.url }}</div>
+        <div class="cred-tip">关闭后无法再次查看，请先复制或截图保存。</div>
+        <div style="display:flex;gap:8px;margin-bottom:8px">
+          <button class="btn pri block" @click="copyText(cred.credential, '查询码', credCodeEl)">复制查询码</button>
+          <button v-if="cred.url" class="btn gh block" @click="copyText(cred.url, '个人码链接', credUrlEl)">复制链接</button>
+        </div>
+        <button class="btn gh block" @click="cred = null">我已保存，关闭</button>
+      </div>
+    </div>
+
+    <!-- 导入结果 -->
+    <div v-if="importResult" class="mask" @click.self="importResult = null">
+      <div class="sheet" style="max-height:86vh;overflow-y:auto">
+        <div class="grab" />
+        <h3 style="font-weight:800">导入结果</h3>
+        <div class="stat-band" style="display:flex;margin:12px 0;padding:12px 0;border:1px solid var(--line);border-radius:12px">
+          <div style="flex:1;text-align:center"><div style="font-size:10px;color:var(--muted)">成功</div><b class="num" style="font-size:20px;color:var(--ok)">{{ importResult.success }}</b></div>
+          <div style="width:1px;background:var(--line2)"></div>
+          <div style="flex:1;text-align:center"><div style="font-size:10px;color:var(--muted)">失败</div><b class="num" style="font-size:20px;color:var(--bad)">{{ importResult.failed }}</b></div>
+        </div>
+        <div v-if="importResult.errors && importResult.errors.length" style="max-height:40vh;overflow-y:auto">
+          <div v-for="(e, i) in importResult.errors" :key="i" class="srow"><span>第 {{ e.line }} 行</span><span style="color:var(--bad);font-size:11px">{{ e.message }}</span></div>
+        </div>
+        <div v-else style="font-size:11.5px;color:var(--muted);text-align:center;padding:8px 0">全部行导入成功</div>
+        <button class="btn pri block" style="margin-top:12px" @click="importResult = null">知道了</button>
+      </div>
+    </div>
+  </Shell>
+</template>

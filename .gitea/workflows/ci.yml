@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - name: 离线内网构建时才需要改写公共库地址
+        run: |
+          if [ -n "${FUNGO_SSH:-}" ]; then git config --global url."$FUNGO_SSH".insteadOf https://github.com/TechFunWay/fungo; fi
+      - run: cd server && go mod tidy
+      - run: cd server && go vet ./...
+      - name: 打包元数据与真源一致性门禁
+        run: cd server && go run github.com/TechFunWay/fungo/cmd/gen-manifest -dir .. -check
+      - run: cd server && go build ./...
+      - name: 单测（含竞态）
+        run: cd server && go test -race -count=1 ./...
+      - name: 前端硬约束门禁（找不到底座脚本就明确跳过）
+        run: |
+          DIR="${FUNGO_DIR:-../fungo}"
+          if [ -f "$DIR/scripts/check-web-conventions.mjs" ]; then
+            node "$DIR/scripts/check-web-conventions.mjs" web/src
+          else
+            echo "跳过前端门禁：把 FUNGO_DIR 指到 fungo 仓库即可启用"
+          fi
+      - name: 桌面交叉编译冒烟（CGO 关掉只验语法与依赖）
+        run: |
+          cd server
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /dev/null ./...
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o /dev/null ./...

@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- ===== 2026 极光网格底板 ===== -->
+    <linearGradient id="base" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#FFB489"/>
+      <stop offset="0.55" stop-color="#C6B4FB"/>
+      <stop offset="1" stop-color="#A3B9FF"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.55" stop-color="#4C3BB5" stop-opacity="0"/>
+      <stop offset="1" stop-color="#4C3BB5" stop-opacity="0.36"/>
+    </linearGradient>
+    <clipPath id="tileClip">
+      <rect x="28" y="28" width="968" height="968" rx="218"/>
+    </clipPath>
+    <filter id="blob" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="86"/>
+    </filter>
+    <filter id="blurL" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+    <filter id="blurM" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <filter id="blurS" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+
+    <!-- ===== 3D 星星：挤出层 + 顶面 + 釉光 ===== -->
+    <linearGradient id="starSide" x1="0.2" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#FF8F2F"/>
+      <stop offset="1" stop-color="#D9480A"/>
+    </linearGradient>
+    <linearGradient id="starFace" x1="0.22" y1="0" x2="0.72" y2="1">
+      <stop offset="0" stop-color="#FFF3A6"/>
+      <stop offset="0.38" stop-color="#FFCB35"/>
+      <stop offset="0.78" stop-color="#FF9714"/>
+      <stop offset="1" stop-color="#FF720F"/>
+    </linearGradient>
+    <radialGradient id="starGloss" cx="0.3" cy="0.18" r="0.8">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- ===== 玻璃星环 ===== -->
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#E6EBFF" stop-opacity="0.98"/>
+      <stop offset="0.5" stop-color="#B49CFC" stop-opacity="0.96"/>
+      <stop offset="1" stop-color="#E6EBFF" stop-opacity="0.98"/>
+    </linearGradient>
+
+    <!-- ===== 轨道小球 ===== -->
+    <radialGradient id="orbMint" cx="0.32" cy="0.22" r="0.85">
+      <stop offset="0" stop-color="#F0FDFA"/>
+      <stop offset="0.4" stop-color="#5EEAD4"/>
+      <stop offset="1" stop-color="#0D9488"/>
+    </radialGradient>
+    <radialGradient id="orbPink" cx="0.32" cy="0.22" r="0.85">
+      <stop offset="0" stop-color="#FFF1F2"/>
+      <stop offset="0.4" stop-color="#FDA4AF"/>
+      <stop offset="1" stop-color="#E11D48"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 底板：极光网格 -->
+  <g clip-path="url(#tileClip)">
+    <rect x="28" y="28" width="968" height="968" fill="url(#base)"/>
+    <circle cx="880" cy="230" r="270" fill="#FF7FB4" opacity="0.66" filter="url(#blob)"/>
+    <circle cx="512" cy="470" r="280" fill="#FFFFFF" opacity="0.34" filter="url(#blob)"/>
+    <path d="M28 28h968v360c-286 84-696 84-968 0z" fill="url(#sheen)"/>
+    <rect x="28" y="520" width="968" height="476" fill="url(#shade)"/>
+  </g>
+  <rect x="50" y="50" width="924" height="924" rx="198" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="5"/>
+  <rect x="31.5" y="31.5" width="961" height="961" rx="216" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="7"/>
+  <rect x="28" y="28" width="968" height="968" rx="218" fill="none" stroke="#4331A8" stroke-opacity="0.42" stroke-width="5"/>
+
+  <!-- 落影 -->
+  <ellipse cx="512" cy="716" rx="210" ry="42" fill="#4C3BB5" opacity="0.42" filter="url(#blurL)"/>
+
+  <!-- 星环：后半圈（被星星遮住） -->
+  <g transform="rotate(-14 512 520)">
+    <path d="M182 520A330 110 0 0 1 842 520" fill="none" stroke="#4331A8" stroke-opacity="0.42" stroke-width="30" transform="translate(0 10)"/>
+    <path d="M182 520A330 110 0 0 1 842 520" fill="none" stroke="url(#ring)" stroke-width="26"/>
+    <path d="M182 520A330 110 0 0 1 842 520" fill="none" stroke="#FFFFFF" stroke-opacity="0.95" stroke-width="4" transform="translate(0 -9)"/>
+  </g>
+
+  <!-- 3D 星星：挤出厚度（逐层下移） -->
+  <g transform="rotate(-8 512 462)">
+    <g fill="url(#starSide)" stroke="url(#starSide)" stroke-width="52" stroke-linejoin="round">
+      <path transform="translate(0 40)" d="M512 262L566.1 387.6L702.2 400.2L599.5 490.4L629.6 623.8L512 554L394.4 623.8L424.5 490.4L321.8 400.2L457.9 387.6Z"/>
+      <path transform="translate(0 32)" d="M512 262L566.1 387.6L702.2 400.2L599.5 490.4L629.6 623.8L512 554L394.4 623.8L424.5 490.4L321.8 400.2L457.9 387.6Z"/>
+      <path transform="translate(0 24)" d="M512 262L566.1 387.6L702.2 400.2L599.5 490.4L629.6 623.8L512 554L394.4 623.8L424.5 490.4L321.8 400.2L457.9 387.6Z"/>
+      <path transform="translate(0 16)" d="M512 262L566.1 387.6L702.2 400.2L599.5 490.4L629.6 623.8L512 554L394.4 623.8L424.5 490.4L321.8 400.2L457.9 387.6Z"/>
+      <path transform="translate(0 8)" d="M512 262L566.1 387.6L702.2 400.2L599.5 490.4L629.6 623.8L512 554L394.4 623.8L424.5 490.4L321.8 400.2L457.9 387.6Z"/>
+    </g>
+    <!-- 顶面 -->
+    <path d="M512 262L566.1 387.6L702.2 400.2L599.5 490.4L629.6 623.8L512 554L394.4 623.8L424.5 490.4L321.8 400.2L457.9 387.6Z"
+          fill="url(#starFace)" stroke="url(#starFace)" stroke-width="52" stroke-linejoin="round"/>
+    <path d="M512 262L566.1 387.6L702.2 400.2L599.5 490.4L629.6 623.8L512 554L394.4 623.8L424.5 490.4L321.8 400.2L457.9 387.6Z"
+          fill="url(#starGloss)" stroke="url(#starGloss)" stroke-width="52" stroke-linejoin="round"/>
+    <!-- 釉面高光 -->
+    <ellipse cx="476" cy="330" rx="54" ry="26" fill="#FFFFFF" opacity="0.45" transform="rotate(-24 476 330)" filter="url(#blurM)"/>
+    <ellipse cx="372" cy="418" rx="34" ry="15" fill="#FFFFFF" opacity="0.4" transform="rotate(-24 372 418)" filter="url(#blurS)"/>
+    <ellipse cx="662" cy="418" rx="30" ry="13" fill="#FFFFFF" opacity="0.26" transform="rotate(24 662 418)" filter="url(#blurS)"/>
+  </g>
+
+  <!-- 星环：前半圈（压在星星前面） -->
+  <g transform="rotate(-14 512 520)">
+    <path d="M182 520A330 110 0 0 0 842 520" fill="none" stroke="#4331A8" stroke-opacity="0.46" stroke-width="30" transform="translate(0 10)"/>
+    <path d="M182 520A330 110 0 0 0 842 520" fill="none" stroke="url(#ring)" stroke-width="26"/>
+    <path d="M182 520A330 110 0 0 0 842 520" fill="none" stroke="#FFFFFF" stroke-opacity="0.95" stroke-width="4" transform="translate(0 -9)"/>
+  </g>
+
+  <!-- 轨道小球 -->
+  <circle cx="236" cy="612" r="38" fill="url(#orbMint)"/>
+  <ellipse cx="224" cy="598" rx="13" ry="7" fill="#FFFFFF" opacity="0.85" transform="rotate(-28 224 598)"/>
+  <circle cx="826" cy="452" r="30" fill="url(#orbPink)"/>
+  <ellipse cx="817" cy="441" rx="10" ry="5" fill="#FFFFFF" opacity="0.85" transform="rotate(-28 817 441)"/>
+
+  <!-- 点缀星光 -->
+  <path d="M838 232l13 34 34 13-34 13-13 34-13-34-34-13 34-13z" fill="#FFB800" opacity="0.92"/>
+  <path d="M214 322l8 21 21 8-21 8-8 21-8-21-21-8 21-8z" fill="#FFB800" opacity="0.72"/>
+</svg>

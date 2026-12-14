@@ -1,0 +1,125 @@
+<script setup>
+import { computed, ref, onMounted, onUnmounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import Icon from '../../components/Icon.vue';
+import SupportEntry from '../../components/SupportEntry.vue';
+import { setAdminToken, call, serverLogout } from '../../api.js';
+import { getMode, setMode } from '../../theme.js';
+import { siteName, applySiteName } from '../../site.js';
+import { terms, applyTerms } from '../../terms.js';
+
+const route = useRoute(); const r = useRouter();
+const drawer = ref(false);
+const pending = ref(0);
+const me = ref({ name: '管理员', username: 'admin', role: 'super', perms: ['*'] });
+const menuOpen = ref(false);
+const userMenu = ref(null);
+
+// 导航按当前管理员的权限格过滤：超管持 * 全可见，受限管理员只看得到授权页。
+// 没有权限的页面后端同样会 403，前端隐藏只是为了不让用户点进死路。
+const nav = computed(() => {
+  const t = terms.value;
+  const all = [
+    { g: '工作台' },
+    { p: '/a/overview', n: '数据概览', i: 'chart' },
+    { p: '/a/members', n: t.member + '管理', i: 'users', perm: 'member.view' },
+    { p: '/a/points', n: t.points + '录入', i: 'write', perm: 'ledger.write' },
+    { p: '/a/audit', n: '兑换审核', i: 'check', count: pending.value, perm: 'redemption.review' },
+    { p: '/a/gifts', n: t.reward + '管理', i: 'box', perm: 'reward.manage' },
+    { g: '系统' },
+    { p: '/a/system', n: '系统配置', i: 'sliders', perm: 'system.manage' },
+    { p: '/a/config', n: '业务配置', i: 'gear', perm: 'config.edit' },
+    { p: '/a/templates', n: '场景模板', i: 'spark', perm: 'config.edit' },
+    { p: '/a/backup', n: '备份恢复', i: 'shield', perm: 'backup.manage' },
+    { p: '/a/users', n: '管理员权限', i: 'key', perm: 'system.manage' },
+    { p: '/a/migrate', n: '数据库迁移', i: 'db', perm: 'system.manage' },
+  ];
+  const perms = me.value.perms || [];
+  const allow = (p) => !p || perms.includes('*') || perms.includes(p);
+  const out = [];
+  let pendingGroup = null;
+  all.forEach((item) => {
+    if (item.g) { pendingGroup = item; return; }
+    if (!allow(item.perm)) return;
+    if (pendingGroup) { out.push(pendingGroup); pendingGroup = null; }
+    out.push(item);
+  });
+  return out;
+});
+// 子路由（如 /a/points/batch）沿用父级导航的标题与高亮。
+const title = computed(() => {
+  const exact = nav.value.find((n) => n.p === route.path);
+  if (exact) return exact.n;
+  const parent = nav.value.find((n) => route.path.startsWith(n.p + '/'));
+  return parent ? parent.n : '个人中心';
+});
+const roleName = computed(() => (me.value.role === 'super' ? '超级管理员' : '管理员'));
+const initial = computed(() => String(me.value.name || '管').trim().charAt(0));
+
+onMounted(async () => {
+  try { const d = await call('/pointshub/admin/redemptions?status=pending&size=1', { admin: true, quiet: true }); pending.value = d.total || 0; } catch (e) {}
+  try {
+    const s = await call('/pointshub/admin/system-configs', { admin: true, quiet: true });
+    applySiteName(s.site_name);
+    applyTerms(s.terms);
+  } catch (e) {}
+  try { me.value = await call('/pointshub/admin/profile', { admin: true, quiet: true }); } catch (e) {}
+});
+async function logout() {
+  // 先让服务端清掉网关域会话 Cookie，再清本地令牌；顺序反了会把清除请求也丢掉。
+  await serverLogout();
+  setAdminToken(''); r.replace('/a/login');
+}
+function close() { drawer.value = false; }
+
+// 用户下拉：点页面其它地方自动收起。
+function onDocClick(e) {
+  if (menuOpen.value && userMenu.value && !userMenu.value.contains(e.target)) menuOpen.value = false;
+}
+onMounted(() => document.addEventListener('click', onDocClick));
+onUnmounted(() => document.removeEventListener('click', onDocClick));
+
+watch(() => route.path, () => { drawer.value = false; menuOpen.value = false; });
+</script>
+
+<template>
+  <div class="shell">
+    <div v-if="drawer" class="nav-mask" @click="close"></div>
+    <aside class="nav" :class="{ open: drawer }">
+      <div class="nlogo"><div class="logo"><Icon name="cube" /></div><b>{{ siteName }}</b><button class="nav-x" @click="close"><Icon name="x" /></button></div>
+      <template v-for="(n, i) in nav" :key="i">
+        <div v-if="n.g" class="ngroup">{{ n.g }}</div>
+        <router-link v-else :to="n.p" class="nitem" :class="{ on: route.path === n.p || route.path.startsWith(n.p + '/') }" @click="close"><Icon :name="n.i" /><span class="nlabel">{{ n.n }}</span><span v-if="n.count" class="nbadge">{{ n.count }}</span></router-link>
+      </template>
+    </aside>
+    <div class="bodycol">
+      <header class="ahead">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <button class="burger" @click="drawer = true"><Icon name="list" /></button>
+          <div class="crumb">管理后台 / {{ title }}<b>{{ title }}</b></div>
+        </div>
+        <div class="hright">
+          <button class="btn gh sm themebtn" @click="setMode(getMode() === 'dark' ? 'light' : 'dark')">{{ getMode() === 'dark' ? '☀️' : '🌙' }}</button>
+          <div class="usermenu" ref="userMenu">
+            <button class="auser" :class="{ open: menuOpen }" @click="menuOpen = !menuOpen" aria-haspopup="menu" :aria-expanded="menuOpen">
+              <span class="ua">{{ initial }}</span>
+              <span class="aname">{{ me.name }}</span>
+              <span class="chev"><Icon name="back" /></span>
+            </button>
+            <transition name="um">
+              <div v-if="menuOpen" class="um-pop" role="menu">
+                <div class="um-head">
+                  <span class="ua">{{ initial }}</span>
+                  <div class="um-id"><b>{{ me.name }}</b><span>{{ me.username }} · {{ roleName }}</span></div>
+                </div>
+                <router-link class="um-item" to="/a/profile" role="menuitem" @click="menuOpen = false"><Icon name="user" />个人中心</router-link>
+                <button class="um-item danger" role="menuitem" @click="logout"><Icon name="logout" />退出登录</button>
+              </div>
+            </transition>
+          </div>
+        </div>
+      </header>
+      <div class="main"><SupportEntry scope="admin" /><slot /></div>
+    </div>
+  </div>
+</template>

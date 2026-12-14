@@ -1,0 +1,16 @@
+#!/bin/bash
+
+### This script is called after the user installs the application.
+
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+. "${SCRIPT_DIR}/port_config"
+
+configure_port "${wizard_service_port:-}"
+# 安装回调必须等应用真正就绪（2026-12-07 定调）：main start 会轮询健康接口，
+# 未就绪返回非 0，飞牛应用中心就不会提前显示「打开」。只修 main start 不够——
+# 飞牛还会在回调后异步拉起，实测安装流程会早约 1.5 秒结束。
+# 命令行 install-fpk 不提供 fnOS 生命周期目录；真实安装回调才等待就绪。
+if [ -z "${TRIM_APPDEST:-}" ] || [ -z "${TRIM_PKGVAR:-}" ]; then
+    exit 0
+fi
+exec bash "${SCRIPT_DIR}/main" start

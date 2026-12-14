@@ -1,0 +1,17 @@
+#!/bin/bash
+
+### This script is called after the user change environment variables in application setting page.
+
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+. "${SCRIPT_DIR}/port_config"
+
+configure_port "${wizard_service_port:-}"
+
+# fnOS does not guarantee a restart after every configuration callback.
+# Restart explicitly so the selected port becomes active immediately.
+# restart 里的 start 会等待健康就绪，配置生效与「打开」按钮出现因此同步。
+if [ -f "${SCRIPT_DIR}/main" ]; then
+    exec bash "${SCRIPT_DIR}/main" restart
+fi
+
+exit 0
