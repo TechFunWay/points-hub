@@ -1,0 +1,25 @@
+{
+    ".url": {
+        "techfunway-points-hub.main": {
+            "title": "积分管家",
+            "icon": "images/icon_{0}.png",
+            "type": "url",
+            "protocol": "",
+            "gatewayPrefix": "/app/techfunway-points-hub",
+            "gatewaySocket": "app.sock",
+            "url": "/app/techfunway-points-hub",
+            "allUsers": true
+        },
+        "techfunway-points-hub.FnOSLogin": {
+            "title": "积分管家 飞牛登录",
+            "icon": "images/icon_{0}.png",
+            "type": "url",
+            "protocol": "",
+            "gatewayPrefix": "/app/techfunway-points-hub",
+            "gatewaySocket": "app.sock",
+            "url": "/app/techfunway-points-hub/fnos-entry.html",
+            "allUsers": true,
+            "noDisplay": true
+        }
+    }
+}

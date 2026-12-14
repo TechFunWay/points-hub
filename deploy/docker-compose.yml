@@ -1,0 +1,17 @@
+services:
+  points-hub:
+    image: techfunways/points-hub:latest
+    container_name: points-hub
+    restart: unless-stopped
+    ports:
+      - "8915:8915"
+    volumes:
+      - ./data:/app/data
+    environment:
+      TZ: Asia/Shanghai
+      DEVICE_TYPE: docker
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8915/api/health | grep -q ok"]
+      interval: 30s
+      timeout: 3s
+      retries: 3

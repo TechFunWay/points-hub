@@ -1,0 +1,17 @@
+tmp/*
+!tmp/.gitkeep
+data/
+db/
+logs/
+uploads/
+dist/
+build/
+release/
+node_modules/
+*.fpk
+*.db
+*.log
+.DS_Store
+.idea/
+.zcode/
+.mimocode/
