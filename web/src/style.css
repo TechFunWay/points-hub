@@ -217,13 +217,12 @@ html[data-mode=dark] .mtab-item.on{background:var(--card2)}
 .mmain{flex:1}
 @media (min-width:1000px){.mmain{flex:none}}
 @media (min-width:1000px){
-  .mmain .stat-cards{grid-template-columns:repeat(3,minmax(0,200px))!important;justify-content:flex-start}
+  .mmain .stat-cards{grid-template-columns:repeat(3,minmax(0,1fr))!important;justify-content:stretch}
   .mmain .brand-cards{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important}
   .mmain .mrow{padding:14px 18px}
 }
-@media (min-width:1000px){.mmain .stat-cards{max-width:660px}}
 @media (min-width:1000px){
-  .mmain .stat-band{max-width:660px;padding:14px 6px!important}
+  .mmain .stat-band{max-width:none;padding:14px 6px!important}
   .mmain .stat-band b{font-size:19px!important}
   .mmain .ledger-band{padding:0 0 14px!important}
 }

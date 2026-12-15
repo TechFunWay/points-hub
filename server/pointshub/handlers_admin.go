@@ -15,8 +15,10 @@ import (
 
 type memberReq struct {
 	Code      string `json:"code"`
+	Account   string `json:"account"`
 	Name      string `json:"name"`
 	GroupName string `json:"group_name"`
+	Password  string `json:"password"`
 }
 
 func handleListMembers(db *gorm.DB) gin.HandlerFunc {
@@ -25,7 +27,7 @@ func handleListMembers(db *gorm.DB) gin.HandlerFunc {
 		q := db.Model(&Member{})
 		if kw := strings.TrimSpace(c.Query("q")); kw != "" {
 			like := "%" + kw + "%"
-			q = q.Where("code LIKE ? OR name LIKE ? OR group_name LIKE ?", like, like, like)
+			q = q.Where("code LIKE ? OR account LIKE ? OR name LIKE ? OR group_name LIKE ?", like, like, like, like)
 		}
 		if st := c.Query("status"); st == "active" || st == "disabled" {
 			q = q.Where("status = ?", st)
@@ -59,7 +61,29 @@ func handleCreateMember(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorBadRequest(c, "编号已存在，不会覆盖")
 			return
 		}
-		m := Member{Code: strings.TrimSpace(req.Code), Name: strings.TrimSpace(req.Name), GroupName: strings.TrimSpace(req.GroupName), Status: "active", Credential: newCredential(db), PersonalToken: newPersonalToken(db)}
+		account := strings.TrimSpace(req.Account)
+		if account != "" {
+			var acnt int64
+			db.Model(&Member{}).Where("LOWER(account) = LOWER(?)", account).Count(&acnt)
+			if acnt > 0 {
+				response.ErrorBadRequest(c, "账号已存在，不会覆盖")
+				return
+			}
+		}
+		hash := ""
+		if pw := req.Password; pw != "" {
+			if msg := validateMemberPassword(db, pw); msg != "" {
+				response.ErrorBadRequest(c, msg)
+				return
+			}
+			h, err := auth.HashPassword(pw)
+			if err != nil {
+				response.ErrorInternal(c, "密码保存失败")
+				return
+			}
+			hash = h
+		}
+		m := Member{Code: strings.TrimSpace(req.Code), Account: account, Name: strings.TrimSpace(req.Name), GroupName: strings.TrimSpace(req.GroupName), Status: "active", Credential: newCredential(db), PersonalToken: newPersonalToken(db), PasswordHash: hash}
 		if err := db.Create(&m).Error; err != nil {
 			response.ErrorInternal(c, "新增失败，请重试")
 			return
@@ -78,15 +102,52 @@ func handleUpdateMember(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		var req struct {
+			Code      *string `json:"code"`
+			Account   *string `json:"account"`
 			Name      *string `json:"name"`
 			GroupName *string `json:"group_name"`
 			Status    *string `json:"status"`
+			Password  *string `json:"password"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
 			response.ErrorBadRequest(c, "请求参数无效")
 			return
 		}
 		upd := map[string]interface{}{}
+		if req.Code != nil && strings.TrimSpace(*req.Code) != "" && strings.TrimSpace(*req.Code) != m.Code {
+			code := strings.TrimSpace(*req.Code)
+			var cnt int64
+			db.Model(&Member{}).Where("code = ? AND id <> ?", code, m.ID).Count(&cnt)
+			if cnt > 0 {
+				response.ErrorBadRequest(c, "编号已存在，不会覆盖")
+				return
+			}
+			upd["code"] = code
+		}
+		if req.Account != nil {
+			account := strings.TrimSpace(*req.Account)
+			if account != "" {
+				var cnt int64
+				db.Model(&Member{}).Where("LOWER(account) = LOWER(?) AND id <> ?", account, m.ID).Count(&cnt)
+				if cnt > 0 {
+					response.ErrorBadRequest(c, "账号已存在，不会覆盖")
+					return
+				}
+			}
+			upd["account"] = account
+		}
+		if req.Password != nil && *req.Password != "" {
+			if msg := validateMemberPassword(db, *req.Password); msg != "" {
+				response.ErrorBadRequest(c, msg)
+				return
+			}
+			h, err := auth.HashPassword(*req.Password)
+			if err != nil {
+				response.ErrorInternal(c, "密码保存失败")
+				return
+			}
+			upd["password_hash"] = h
+		}
 		if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
 			upd["name"] = strings.TrimSpace(*req.Name)
 		}
@@ -123,6 +184,18 @@ func handleResetCredential(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
+// validateMemberPassword 校验成员密码长度：使用业务配置 password_min_length，默认 8。
+func validateMemberPassword(db *gorm.DB, pw string) string {
+	minLen := businessconfig.Int(db, "password_min_length")
+	if minLen < 6 {
+		minLen = 8
+	}
+	if len(pw) < minLen {
+		return "密码至少 " + itoa(minLen) + " 位"
+	}
+	return ""
+}
+
 func handleSetPassword(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		m, ok := findMember(db, c)
@@ -136,12 +209,8 @@ func handleSetPassword(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorBadRequest(c, "请求参数无效")
 			return
 		}
-		minLen := businessconfig.Int(db, "password_min_length")
-		if minLen < 6 {
-			minLen = 8
-		}
-		if len(req.Password) < minLen {
-			response.ErrorBadRequest(c, "密码至少 "+itoa(minLen)+" 位")
+		if msg := validateMemberPassword(db, req.Password); msg != "" {
+			response.ErrorBadRequest(c, msg)
 			return
 		}
 		hash, err := auth.HashPassword(req.Password)

@@ -7,6 +7,7 @@ import "time"
 type Member struct {
 	ID            uint      `gorm:"primarykey" json:"id"`
 	Code          string    `gorm:"size:64;uniqueIndex;not null" json:"code"`
+	Account       string    `gorm:"size:64;index" json:"account"`
 	Name          string    `gorm:"size:64;not null" json:"name"`
 	GroupName     string    `gorm:"size:128;index" json:"group_name"`
 	Status        string    `gorm:"size:16;index;not null;default:active" json:"status"`

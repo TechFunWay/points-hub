@@ -109,31 +109,57 @@ func handleMemberLogin(db *gorm.DB) gin.HandlerFunc {
 				return
 			}
 			credValue = strings.TrimSpace(req.Code)
+			loginLabel := "账号"
+			if loginMode == "employee_password" {
+				loginLabel = "工号"
+			}
 			if credValue == "" || req.Password == "" {
-				response.ErrorBadRequest(c, "请输入编号和密码")
+				response.ErrorBadRequest(c, "请输入"+loginLabel+"和密码")
 				return
 			}
 			if msg := verifyCaptcha(db, parseCaptchaID(req.CaptchaID), req.CaptchaCode, true); msg != "" {
 				response.Error(c, 422, CodeCaptchaInvalid, msg)
 				return
 			}
-			if err := db.Where("code = ? AND status = ?", credValue, "active").First(&m).Error; err != nil {
-				rejectLogin(c, db, credValue, "编号或密码错误")
+			mm, ok := findPasswordLoginMember(db, loginMode, credValue)
+			if !ok {
+				rejectLogin(c, db, credValue, loginLabel+"或密码错误")
 				return
 			}
+			m = *mm
 			// 后台只设过查询码、没设密码时给更准确的提示，避免成员反复试错。
 			if m.PasswordHash == "" {
 				response.Error(c, 401, CodeMemberBadCred, "该成员还未设置密码，请联系管理员")
 				return
 			}
 			if !auth.VerifyPassword(m.PasswordHash, req.Password) {
-				rejectLogin(c, db, credValue, "编号或密码错误")
+				rejectLogin(c, db, credValue, loginLabel+"或密码错误")
 				return
 			}
 		}
 		clearFails(db, attemptKey(c, credValue))
 		issueLoginToken(c, db, &m)
 	}
+}
+
+// findPasswordLoginMember 按成员使用方式查找账号密码 / 工号密码登录的成员：
+//   - account_password：先按成员「账号」不区分大小写匹配，再回退旧数据用的「编号」；
+//   - employee_password：只按「工号」（code）匹配。
+func findPasswordLoginMember(db *gorm.DB, loginMode, cred string) (*Member, bool) {
+	cred = strings.TrimSpace(cred)
+	if cred == "" {
+		return nil, false
+	}
+	var m Member
+	if loginMode == "account_password" {
+		if err := db.Where("status = ? AND LOWER(account) = LOWER(?)", "active", cred).First(&m).Error; err == nil {
+			return &m, true
+		}
+	}
+	if err := db.Where("code = ? AND status = ?", cred, "active").First(&m).Error; err == nil {
+		return &m, true
+	}
+	return nil, false
 }
 
 func issueLoginToken(c *gin.Context, db *gorm.DB, m *Member) {

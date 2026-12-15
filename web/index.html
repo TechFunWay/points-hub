@@ -9,6 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>积分管家</title>
+    <script>
+      // 首帧先按上次缓存的站点名称设置标签页标题，避免等接口返回前闪一下旧名字
+      try { var n = localStorage.getItem('ph.site_name'); if (n) document.title = n; } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="app"></div>

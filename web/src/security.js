@@ -3,6 +3,7 @@
 // 前端只是不再画输入框，绕过前端提交空验证码也一律按后端配置判定，安全性不依赖这一层。
 import { ref } from 'vue';
 import { call } from './api.js';
+import { applySiteName } from './site.js';
 
 // captchaRequired 默认 true：读不到配置时按「需要验证码」处理，不会因为接口抖动放宽校验。
 export const captchaRequired = ref(true);
@@ -11,6 +12,7 @@ let inflight = null;
 
 export function applyLoginSecurity(d) {
   if (d && typeof d.login_captcha_required === 'boolean') captchaRequired.value = d.login_captcha_required;
+  if (d && typeof d.site_name === 'string') applySiteName(d.site_name);
 }
 
 // loadLoginSecurity 读取公开配置并回填开关，返回整个配置对象供登录页复用（登录方式、术语等）。

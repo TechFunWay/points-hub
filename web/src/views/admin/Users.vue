@@ -142,7 +142,7 @@ const cols = computed(() => [
         <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">{{ editing.id ? '权限修改后下次请求立即生效' : '账号用于登录后台，请线下告知本人并督促首次登录后改密' }}</div>
         <div class="fld"><label>登录账号</label><input v-model="form.username" :disabled="!!editing.id" placeholder="字母开头，3-20 位" /></div>
         <div class="fld"><label>姓名 / 备注</label><input v-model="form.name" placeholder="如 张云（行政）" /></div>
-        <div v-if="!editing.id" class="fld"><label>初始密码（至少 8 位）</label><input v-model="form.password" type="text" placeholder="初始密码" /></div>
+        <div v-if="!editing.id" class="fld"><label>初始密码（至少 8 位）</label><input v-model="form.password" type="password" placeholder="初始密码" autocomplete="new-password" /></div>
         <div class="fld"><label>权限</label>
           <div class="permgrid">
             <button v-for="p in perms" :key="p.key" type="button" class="perm" :class="{ on: form.perms.includes(p.key) }" @click="togglePerm(p.key)">
@@ -161,7 +161,7 @@ const cols = computed(() => [
         <div class="grab" />
         <h3 style="font-weight:800">重置 {{ pwUser.name }} 的密码</h3>
         <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">重置后旧密码立即失效，请线下告知本人</div>
-        <div class="fld"><label>新密码（至少 8 位）</label><input v-model="newPw" type="text" /></div>
+        <div class="fld"><label>新密码（至少 8 位）</label><input v-model="newPw" type="password" autocomplete="new-password" /></div>
         <button class="btn pri block" @click="resetPw">确认重置</button>
       </div>
     </div>

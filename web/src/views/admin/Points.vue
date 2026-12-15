@@ -269,7 +269,7 @@ function fmtTime(t) {
   if (!t) return '—';
   const d = new Date(t);
   const p = (n) => String(n).padStart(2, '0');
-  return `${d.getMonth() + 1}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 function memberName(r) { return r.member_name || '已删除成员'; }
 
@@ -368,7 +368,7 @@ const cols = computed(() => [
         <template #cell-reason="{ row: r }">
           <span
             class="reason-text"
-            :class="{ open: expandedReasons.has(r.id), empty: !r.reason }"
+            :class="{ open: expandedReasons.has(r.id), 'is-empty': !r.reason }"
             :title="r.reason || ''"
             @click="toggleReason(r.id)"
           >{{ r.reason || '—' }}</span>
@@ -380,7 +380,7 @@ const cols = computed(() => [
           </span>
           <span v-else class="dash">—</span>
         </template>
-        <template #cell-occurred_at="{ row: r }"><span class="kbadge">{{ fmtTime(r.occurred_at) }}</span></template>
+        <template #cell-occurred_at="{ row: r }"><span class="time-text num">{{ fmtTime(r.occurred_at) }}</span></template>
       </DataList>
 
       <div class="pager" v-if="total > size">
@@ -542,7 +542,7 @@ const cols = computed(() => [
 
 .reason-text { color: var(--ink2); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; cursor: pointer; }
 .reason-text.open { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
-.reason-text.empty { color: var(--muted); cursor: default; }
+.reason-text.is-empty { color: var(--muted); cursor: default; }
 /* 手机卡片：备注独占整行并排到最后，避免把分类/标签/时间挤散 */
 .points-list :deep(.dl-meta-item.col-reason) { grid-column: 1 / -1; order: 99; }
 .points-list :deep(.col-reason .dl-val) { white-space: normal; overflow: visible; }
@@ -550,6 +550,7 @@ const cols = computed(() => [
   .points-list :deep(td.col-reason) { max-width: 380px; }
 }
 .dash { color: var(--muted); }
+.time-text { font-size: 13px; font-weight: 600; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .taglist { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .ptag { display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; border-radius: 999px; background: var(--b50); color: var(--b600); font-size: 10.5px; line-height: 1.6; font-weight: 600; white-space: nowrap; }
 .ptag.more { background: var(--card2); color: var(--muted); }
