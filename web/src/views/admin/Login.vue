@@ -8,6 +8,7 @@ import LoginFace from '../../components/LoginFace.vue';
 import Captcha from '../../components/Captcha.vue';
 import { getMode, setMode } from '../../theme.js';
 import { captchaRequired, loadLoginSecurity } from '../../security.js';
+import { siteName } from '../../site.js';
 import { onFnOSGateway } from '../../gateway.js';
 
 const r = useRouter();
@@ -190,7 +191,7 @@ async function finishFnos(d) {
           <div class="logo"><Icon name="cube" /></div>
           <div class="brand-copy">
             <h1>管理后台</h1>
-            <p class="login-tag">积分管家 · 仅限管理员账号</p>
+            <p class="login-tag">{{ siteName }} · 仅限管理员账号</p>
           </div>
         </div>
         <div class="face-line">

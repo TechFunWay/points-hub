@@ -34,6 +34,37 @@ check_process() {
     fi
 }
 
+remove_pid_files() {
+    rm -f "${PID_FILE}" "${PID_FILE}.start"
+}
+
+# 进程启动时刻标记：用 /proc/<pid>/stat 的 starttime（Linux）或 ps lstart（macOS）。
+# 启动时落盘到 PID_FILE.start，后续校验该标记是否仍一致，避免 PID 复用后
+# 把无关进程当成本应用（kill -0 本身无法区分进程身份）。
+process_start_marker() {
+    local pid=$1 marker=""
+    if [ -r "/proc/${pid}/stat" ]; then
+        marker=$(awk '{print $22}' "/proc/${pid}/stat" 2>/dev/null)
+    fi
+    if [ -z "${marker}" ]; then
+        marker=$(ps -p "${pid}" -o lstart= 2>/dev/null | tr -s ' ' | sed 's/^ //;s/ $//')
+    fi
+    if [ -z "${marker}" ]; then
+        marker="pid-${pid}"
+    fi
+    printf "%s" "${marker}"
+}
+
+pid_is_app() {
+    local pid=$1 stored current
+    [ -n "${pid}" ] || return 1
+    [ -f "${PID_FILE}.start" ] || return 1
+    stored=$(cat "${PID_FILE}.start" 2>/dev/null)
+    [ -n "${stored}" ] || return 1
+    current=$(process_start_marker "${pid}")
+    [ -n "${current}" ] && [ "${stored}" = "${current}" ]
+}
+
 # 只看进程在不在（不等就绪），给 wait_ready 内部用，避免和 status 互相递归。
 process_alive() {
     if [ -f "${PID_FILE}" ]; then
@@ -46,6 +77,7 @@ process_alive() {
             if [ "${state}" = "Z" ]; then
                 return 1
             fi
+            pid_is_app "${pid}" || return 1
             return 0
         fi
     fi
@@ -97,6 +129,7 @@ start_process() {
 
     mkdir -p "${DATA_DIR}/db" "${DATA_DIR}/uploads" "${DATA_DIR}/logs"
     rm -f "${APP_DIR}/app.sock"
+    remove_pid_files
 
     # Optional runtime tuning collected by wizard/config. Values persist as
     # environment variables; only forward them when set so defaults apply otherwise.
@@ -124,6 +157,7 @@ start_process() {
         -logmode release "${extra_args[@]}" >> /dev/null 2>&1 &
 
     printf "%s" "$!" > "${PID_FILE}"
+    process_start_marker "$!" > "${PID_FILE}.start"
     log_msg "积分管家 started with pid $!"
 
     if wait_ready "${READY_TIMEOUT}"; then
@@ -140,9 +174,9 @@ stop_process() {
         pid=$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')
 
         log_msg "pid=${pid}"
-        if ! check_process "${pid}"; then
-            rm -f "${PID_FILE}"
-            log_msg "process not running, removed pid file"
+        if ! process_alive; then
+            remove_pid_files
+            log_msg "process not running or pid mismatch, removed pid file"
             return 0
         fi
 
@@ -160,10 +194,10 @@ stop_process() {
             log_msg "send KILL signal to PID:${pid}..."
             kill -KILL "${pid}"
             sleep 1
-            rm -f "${PID_FILE}"
         else
             log_msg "process stopped"
         fi
+        remove_pid_files
     fi
 
     return 0
@@ -173,7 +207,7 @@ stop_process() {
 # 「打开」，只回进程存在会让按钮过早出现。
 status() {
     if ! process_alive; then
-        rm -f "${PID_FILE}"
+        remove_pid_files
         return 1
     fi
     probe_ready

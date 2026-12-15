@@ -81,8 +81,8 @@ func handleUnifiedLogin(db *gorm.DB) gin.HandlerFunc {
 			loginMode = "account_password"
 		}
 		if loginMode != "query_code" {
-			var m Member
-			if err := db.Where("code = ? AND status = ?", account, "active").First(&m).Error; err == nil && m.PasswordHash != "" && auth.VerifyPassword(m.PasswordHash, req.Password) {
+			if mm, ok := findPasswordLoginMember(db, loginMode, account); ok && mm.PasswordHash != "" && auth.VerifyPassword(mm.PasswordHash, req.Password) {
+				m := *mm
 				clearFails(db, key)
 				ttl := businessconfig.Int(db, "member_session_hours")
 				if ttl < 1 {

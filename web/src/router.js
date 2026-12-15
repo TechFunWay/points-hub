@@ -26,7 +26,9 @@ import AProfile from './views/admin/Profile.vue';
 export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    { path: '/', redirect: '/login' },
+    // 默认进入管理员登录：成员使用方式设为查询码时，用户端 /login 会跳到 /q，
+    // 若根路径仍指向 /login，打开 IP:端口 就只剩查询码页、找不到管理员入口。
+    { path: '/', redirect: '/a/login' },
     { path: '/login', component: MLogin },
     { path: '/q', component: MQuery },
     { path: '/login/query', redirect: '/q' },
@@ -52,7 +54,7 @@ export const router = createRouter({
     { path: '/a/users', component: AUsers, meta: { admin: true } },
     { path: '/a/migrate', component: AMigrate, meta: { admin: true } },
     { path: '/a/profile', component: AProfile, meta: { admin: true } },
-    { path: '/:pathMatch(.*)*', redirect: '/login' },
+    { path: '/:pathMatch(.*)*', redirect: '/a/login' },
   ],
 });
 router.beforeEach((to) => {

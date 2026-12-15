@@ -1,4 +1,5 @@
 // 打印：工牌个人码 / 统一入口码海报。用独立窗口写静态 HTML，避免把打印样式塞进应用页面。
+import { siteName } from './site.js';
 export function printCard({ title, subtitle = '', lines = [], qr = '', footer = '' }) {
   const w = window.open('', '_blank', 'width=720,height=900');
   if (!w) return;
@@ -17,7 +18,7 @@ export function printCard({ title, subtitle = '', lines = [], qr = '', footer = 
   .foot{margin-top:18px;padding-top:14px;border-top:1px dashed #d8dee9;font-size:11px;color:#8b93a5;line-height:1.7}
   @media print{body{padding:0}.card{border:none;max-width:none}}
 </style></head><body><div class="card">
-  <div class="brand">积分管家</div>
+  <div class="brand">${escapeHtml(siteName.value)}</div>
   <h1>${escapeHtml(title)}</h1>
   <div class="sub">${escapeHtml(subtitle)}</div>
   ${qr ? `<img src="${qr}" alt="二维码" />` : ''}

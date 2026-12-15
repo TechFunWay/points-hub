@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { call, setMemberToken } from '../../api.js';
 import Icon from '../../components/Icon.vue';
+import { applySiteName } from '../../site.js';
 const route = useRoute(); const r = useRouter();
 const state = ref('loading'); const msg = ref('正在识别你的身份…'); const name = ref('');
 onMounted(async () => {
@@ -14,6 +15,7 @@ onMounted(async () => {
   let loginMode = 'account_password';
   try {
     const t = await call('/pointshub/public/template');
+    applySiteName(t.site_name);
     credMode = t.credential_mode || 'query_code';
     loginMode = t.member_login_mode || 'account_password';
   } catch (e) { /* 配置读取失败按查询码入口继续，回查询页 */ }

@@ -1,6 +1,7 @@
 <script setup>
-// 用户登录：登录形态由业务配置「成员使用方式」决定。
-// 查询码模式直接进入查询页；账号密码 / 工号密码显示对应表单，实际都用编号+密码校验。
+// 用户登录窗口（固定地址 /login）：登录形态由业务配置「成员使用方式」决定。
+// 查询码模式在 /login 内嵌查询页（不跳走路由），账号密码 / 工号密码显示对应表单；
+// 管理员登录固定在 /a/login，管理员与用户始终是两个地址。
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { call, setMemberToken, setAdminToken, MOCK } from '../../api.js';
@@ -10,6 +11,8 @@ import Captcha from '../../components/Captcha.vue';
 import { getMode, setMode } from '../../theme.js';
 import { info } from './store.js';
 import { captchaRequired, loadLoginSecurity } from '../../security.js';
+import { siteName } from '../../site.js';
+import Query from './Query.vue';
 
 const r = useRouter();
 const mode = ref('account_password');
@@ -28,7 +31,7 @@ function toggleTheme() { dark.value = !dark.value; setMode(dark.value ? 'dark' :
 
 const isEmployee = computed(() => mode.value === 'employee_password');
 const accountLabel = computed(() => (isEmployee.value ? '工号' : '账号'));
-const accountPlaceholder = computed(() => (isEmployee.value ? '如 W0001' : '账号 / 编号'));
+const accountPlaceholder = computed(() => (isEmployee.value ? '工号，如 A001' : '账号（未设置账号时可用编号）'));
 const loginKind = computed(() => (isEmployee.value ? '工号密码登录' : '账号密码登录'));
 
 onMounted(async () => {
@@ -40,7 +43,7 @@ onMounted(async () => {
     info.value = Object.assign({}, info.value, t);
     next = t.member_login_mode || 'account_password';
   }
-  if (next === 'query_code') { r.replace('/q'); return; }
+  if (next === 'query_code') { mode.value = 'query_code'; ready.value = true; return; }
   mode.value = next;
   ready.value = true;
 });
@@ -107,13 +110,14 @@ async function submit() {
 </script>
 
 <template>
-  <div class="login-page">
+  <Query v-if="mode === 'query_code'" />
+  <div v-else class="login-page">
     <div class="login-grid">
       <aside class="login-side">
         <div class="brand-head">
           <div class="logo"><Icon name="cube" /></div>
           <div class="brand-copy">
-            <h1>积分管家</h1>
+            <h1>{{ siteName }}</h1>
             <p class="login-tag">{{ info.terms.subtitle || '通用积分与激励平台' }}</p>
           </div>
         </div>

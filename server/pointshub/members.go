@@ -20,8 +20,9 @@ func balanceOf(db *gorm.DB, memberID uint) int {
 
 func memberView(m *Member, balance int) gin.H {
 	return gin.H{
-		"id": m.ID, "code": m.Code, "name": m.Name, "group_name": m.GroupName,
+		"id": m.ID, "code": m.Code, "account": m.Account, "name": m.Name, "group_name": m.GroupName,
 		"status": m.Status, "balance": balance, "created_at": m.CreatedAt,
+		"has_password": m.PasswordHash != "",
 	}
 }
 
@@ -79,6 +80,7 @@ func handlePublicTemplate(db *gorm.DB) gin.HandlerFunc {
 			loginMode = "account_password"
 		}
 		response.Success(c, gin.H{
+			"site_name":               sysGet(db, sysKeySiteName, "积分管家"),
 			"member_login_mode":       loginMode,
 			"credential_mode":         mode,
 			"credential_length":       businessconfig.Int(db, "credential_length"),

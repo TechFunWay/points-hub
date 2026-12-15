@@ -26,7 +26,6 @@ async function logout() {
     <div class="pad" style="margin-top:16px"><div class="card" style="overflow:hidden">
       <router-link class="mrow" to="/m/redemptions"><span class="mr-ic" style="background:var(--warnbg);color:var(--warn)"><Icon name="gift" /></span><span class="mr-tx"><b>我的兑换</b><span>查看申请与发放状态</span></span><Icon name="arrow" /></router-link>
       <router-link class="mrow" to="/m/code"><span class="mr-ic" style="background:var(--okbg);color:var(--ok)"><Icon name="scan" /></span><span class="mr-tx"><b>我的二维码与查询码</b><span>出示给管理员扫码录分，查询码本人不可改</span></span><Icon name="arrow" /></router-link>
-      <div class="mrow"><span class="mr-ic" style="background:var(--b50);color:var(--b600)"><Icon name="shield" /></span><span class="mr-tx"><b>内网运行</b><span>数据仅存本机 NAS</span></span></div>
       <div class="mrow" style="cursor:default;border-bottom:none"><span class="mr-ic" style="background:var(--b50);color:var(--b600)"><Icon name="palette" /></span><span class="mr-tx"><b>外观</b><span>暗色 {{ getMode() === 'dark' ? '已开启' : '未开启' }} · 当前主题 {{ brandName(currentBrand()) }}</span></span>
         <button class="btn gh sm" @click="setMode(getMode() === 'dark' ? 'light' : 'dark')">切换</button></div>
     </div>

@@ -8,13 +8,16 @@ import QrCode from '../../components/QrCode.vue';
 import DataList from '../../components/DataList.vue';
 import { printCard } from '../../print.js';
 import { terms } from '../../terms.js';
+import { siteName } from '../../site.js';
 
 const rows = ref([]);
 const kw = ref('');
 const neg = ref(false);
 const showAdd = ref(false);
 const moreOpen = ref(false);
-const add = ref({ code: '', name: '', group_name: '' });
+const add = ref({ code: '', account: '', name: '', group_name: '', password: '' });
+const edit = ref(null);
+const savingEdit = ref(false);
 const busy = ref(false);
 const page = ref(1);
 const size = 10;
@@ -22,6 +25,7 @@ const total = ref(0);
 const loading = ref(false);
 const cols = computed(() => [
   { key: 'member', label: terms.value.member, role: 'title' },
+  { key: 'account', label: '账号', mobile: 'hide' },
   { key: 'group_name', label: terms.value.group, mobile: 'hide' },
   { key: 'balance', label: '当前' + terms.value.points, class: 'num', metric: true },
   { key: 'status', label: '状态', role: 'status' },
@@ -90,7 +94,7 @@ async function addOne() {
   try {
     const d = await call('/pointshub/admin/members', { method: 'POST', body: add.value, admin: true });
     cred.value = { title: terms.value.member + '已创建', name: d.name, code: d.code, credential: d.credential, url: d.personal_token ? personalUrl(d.personal_token) : '', note: '请把查询码与个人码交给本人保管。' };
-    add.value = { code: '', name: '', group_name: '' };
+    add.value = { code: '', account: '', name: '', group_name: '', password: '' };
     showAdd.value = false;
     load();
   } catch (e) { /* toast 已提示 */ } finally { busy.value = false; }
@@ -114,6 +118,19 @@ async function openLedger(m) {
   const d = await call('/pointshub/admin/members/' + m.id + '/ledger?size=50', { admin: true });
   ledger.value = d.items || [];
 }
+function openEdit(m) { edit.value = { id: m.id, code: m.code || '', account: m.account || '', name: m.name || '', group_name: m.group_name || '', password: '' }; }
+async function saveEdit() {
+  if (!edit.value) return;
+  if (!edit.value.code.trim() || !edit.value.name.trim()) return toast('编号与姓名不能为空');
+  if (edit.value.password && edit.value.password.length < 8) return toast('密码至少 8 位');
+  savingEdit.value = true;
+  try {
+    const body = { code: edit.value.code.trim(), account: edit.value.account.trim(), name: edit.value.name.trim(), group_name: edit.value.group_name.trim() };
+    if (edit.value.password) body.password = edit.value.password;
+    await call('/pointshub/admin/members/' + edit.value.id, { method: 'PATCH', body, admin: true });
+    toast('已保存'); edit.value = null; load();
+  } catch (e) {} finally { savingEdit.value = false; }
+}
 async function setPw() {
   if (!pw.value || pw.value.length < 8) return toast('密码至少 8 位');
   await call('/pointshub/admin/members/' + detail.value.id + '/password', { method: 'POST', body: { password: pw.value }, admin: true });
@@ -128,7 +145,7 @@ async function openQr(m) {
 function printQr() {
   const q = qrMember.value;
   if (!q) return;
-  printCard({ title: q.name, subtitle: `${q.group_name || ''} · ${q.code}`, qr: q.url, lines: [`查询码 ${q.credential}`, qrHow.value], footer: '积分管家 · 个人码请本人保管，遗失可在后台重置' });
+  printCard({ title: q.name, subtitle: `${q.group_name || ''} · ${q.code}`, qr: q.url, lines: [`查询码 ${q.credential}`, qrHow.value], footer: siteName.value + ' · 个人码请本人保管，遗失可在后台重置' });
 }
 async function copyLink() {
   await copyText(qrMember.value.url, '链接', qrUrlEl.value);
@@ -147,7 +164,7 @@ const entryCopy = computed(() => {
   }
   const label = entryMode.value === 'employee_password' ? '工号' : '账号';
   return {
-    title: '扫码登录积分管家',
+    title: '扫码登录' + siteName.value,
     sub: '全员扫同一个码，打开' + label + '密码登录页',
     lines: ['第一步：手机扫码打开登录页', '第二步：输入' + label + '和密码', '第三步：查看' + terms.value.points + '明细与' + terms.value.reward + '商城'],
     footer: label + '和密码由管理员发放，请本人保管',
@@ -208,18 +225,19 @@ function downloadTemplate() {
       <div class="toolrow">
         <div class="msearch">
           <Icon name="search" />
-          <input v-model="kw" :placeholder="'搜索编号 / 姓名 / ' + terms.group" @keyup.enter="search" />
+          <input v-model="kw" :placeholder="'搜索编号 / 账号 / 姓名 / ' + terms.group" @keyup.enter="search" />
           <button type="button" class="mfilter" :class="{ on: neg }" @click="neg = !neg; search()">负分筛选</button>
         </div>
         <span class="tcount">共 {{ total }} 位{{ terms.member }}</span>
       </div>
       <DataList :columns="cols" :rows="rows" row-key="id" :loading="loading" :empty-text="'暂无' + terms.member + '，点右上新增或 CSV 导入'">
         <template #cell-member="{ row: m }">
-          <span class="who"><span class="ua">{{ m.name[0] }}</span><span><b>{{ m.name }}</b><span>{{ m.code }}</span></span></span>
+          <span class="who"><span class="ua">{{ m.name[0] }}</span><span><b>{{ m.name }}</b><span>{{ m.code }}<template v-if="m.account"> · {{ m.account }}</template></span></span></span>
         </template>
+        <template #cell-account="{ row: m }">{{ m.account || '—' }}</template>
         <template #mobile-title="{ row: m }">
           <span class="ua">{{ m.name[0] }}</span>
-          <span class="dl-id"><b>{{ m.name }}</b><span>{{ m.code }} · {{ m.group_name || '未分组' }}</span></span>
+          <span class="dl-id"><b>{{ m.name }}</b><span>{{ m.code }}<template v-if="m.account"> · {{ m.account }}</template> · {{ m.group_name || '未分组' }}</span></span>
         </template>
         <template #cell-balance="{ row: m }">
           <b class="num" :style="balanceStyle(m.balance)">{{ m.balance }}</b>
@@ -231,6 +249,7 @@ function downloadTemplate() {
           <span class="kbadge">{{ m.status === 'active' ? '******' : '—' }}</span>
         </template>
         <template #cell-actions="{ row: m }">
+          <button class="btn gh sm" @click="openEdit(m)">编辑</button>
           <button class="btn gh sm" @click="openLedger(m)">流水</button>
           <button class="btn gh sm" @click="openQr(m)">二维码</button>
           <button class="btn gh sm" @click="toggle(m)">{{ m.status === 'active' ? '停用' : '启用' }}</button>
@@ -256,7 +275,7 @@ function downloadTemplate() {
           <button class="btn gh sm" @click="showPw = !showPw">设置密码</button>
           <button class="btn gh sm" @click="downloadFile('/pointshub/admin/export/ledger?member_id=' + detail.id, terms.points + '流水_' + detail.code + '.csv')">导出此流水</button>
         </div>
-        <div v-if="showPw" class="fld"><label>新密码（至少 8 位，账号密码 / 工号密码模式使用）</label><div style="display:flex;gap:8px"><input v-model="pw" type="text" placeholder="新密码" /><button class="btn pri sm" @click="setPw">保存</button></div></div>
+        <div v-if="showPw" class="fld"><label>新密码（至少 8 位，账号密码 / 工号密码模式使用）</label><div style="display:flex;gap:8px"><input v-model="pw" type="password" placeholder="新密码" autocomplete="new-password" /><button class="btn pri sm" @click="setPw">保存</button></div></div>
         <div style="max-height:44vh;overflow-y:auto">
           <div v-for="l in ledger" :key="l.id" class="srow"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ l.reason || l.category }}</span><b class="num" :style="l.delta >= 0 ? 'color:var(--ok)' : 'color:var(--bad)'">{{ l.delta > 0 ? '+' + l.delta : l.delta }}</b></div>
           <div v-if="!ledger.length" style="text-align:center;padding:20px;color:var(--muted);font-size:12px">暂无流水</div>
@@ -268,11 +287,26 @@ function downloadTemplate() {
     <!-- 新增成员 -->
     <div v-if="showAdd" class="mask" @click.self="showAdd = false">
       <div class="sheet"><div class="grab" /><h3 style="font-weight:800">新增{{ terms.member }}</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">查询码与个人码自动生成</div>
-        <div class="fld"><label>编号（工号）</label><input v-model="add.code" /></div>
+        <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">查询码与个人码自动生成；账号/工号密码登录请同时设置账号与密码</div>
+        <div class="fld"><label>编号（工号）</label><input v-model="add.code" placeholder="如 A001" /></div>
+        <div class="fld"><label>账号（账号密码登录用，可留空）</label><input v-model="add.account" placeholder="如 zhangsan；留空时可用编号登录" autocomplete="off" /></div>
+        <div class="fld"><label>密码（可选，至少 8 位，账号/工号密码登录用）</label><input v-model="add.password" type="password" placeholder="留空可稍后设置" autocomplete="new-password" /></div>
         <div class="fld"><label>姓名</label><input v-model="add.name" /></div>
         <div class="fld"><label>{{ terms.group }}</label><input v-model="add.group_name" /></div>
         <button class="btn pri block" :disabled="busy || !add.code || !add.name" @click="addOne">确认新增</button>
+      </div>
+    </div>
+
+    <!-- 编辑成员 -->
+    <div v-if="edit" class="mask" @click.self="edit = null">
+      <div class="sheet" style="max-height:90vh;overflow-y:auto"><div class="grab" /><h3 style="font-weight:800">编辑{{ terms.member }}</h3>
+        <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">{{ edit.name }} · {{ edit.code }}</div>
+        <div class="fld"><label>编号（工号）</label><input v-model="edit.code" /></div>
+        <div class="fld"><label>账号（账号密码登录用，可留空）</label><input v-model="edit.account" placeholder="如 zhangsan；留空时用编号登录" autocomplete="off" /></div>
+        <div class="fld"><label>姓名</label><input v-model="edit.name" /></div>
+        <div class="fld"><label>{{ terms.group }}</label><input v-model="edit.group_name" /></div>
+        <div class="fld"><label>新密码（留空不修改，至少 8 位）</label><input v-model="edit.password" type="password" placeholder="留空则保持原密码" autocomplete="new-password" /></div>
+        <button class="btn pri block" :disabled="savingEdit || !edit.code || !edit.name" @click="saveEdit">{{ savingEdit ? '保存中…' : '保存修改' }}</button>
       </div>
     </div>
 
@@ -281,7 +315,8 @@ function downloadTemplate() {
       <div class="sheet" style="max-height:90vh;overflow-y:auto">
         <div class="grab" />
         <h3 style="font-weight:800">{{ qrMember.name }} · {{ qrMember.code }}</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 6px">{{ qrMember.group_name }} · 查询码 <b style="letter-spacing:1px">{{ qrMember.credential }}</b></div>
+        <div style="font-size:11px;color:var(--muted);margin:4px 0 8px">{{ qrMember.group_name }}</div>
+        <div v-if="qrMember.credential" class="qr-cred-box"><span class="qr-cred-label">查询码</span><b class="qr-cred-code num">{{ qrMember.credential }}</b></div>
         <div v-if="qrHint" class="entry-note" style="margin:0 0 12px">{{ qrHint }}</div>
         <div style="display:flex;justify-content:center;padding:6px 0 2px"><QrCode :value="qrMember.url" :size="196" /></div>
         <div ref="qrUrlEl" class="kbadge" style="word-break:break-all;margin:8px 0 14px;user-select:all;-webkit-user-select:all">{{ qrMember.url }}</div>
