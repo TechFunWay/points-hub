@@ -40,7 +40,7 @@ export const CONFIG_DEFS = [
   ] }, options: { mode: 'dynamic' } },
   { key: 'common_reasons', name: '常用事由', type: 'json', group: '积分', sort: 42, description: '录入页一键选择的快捷事由；仍可自由填写', default: { items: ['首件合格', '良品奖励', '批量不良返工', '质量事故'] }, options: { mode: 'dynamic' } },
   { key: 'reward_kinds', name: '权益类型', type: 'multiselect', group: '兑换', sort: 50, description: '可勾选的权益类型；模板按需收窄', default: ['physical'], options: { options: [
-    { value: 'physical', label: '实物礼品' }, { value: 'voucher', label: '券码' }, { value: 'entitlement', label: '资格权益' },
+    { value: 'physical', label: '实物' }, { value: 'voucher', label: '券码' }, { value: 'entitlement', label: '权益' },
   ] } },
   { key: 'stock_enabled', name: '启用库存', type: 'switch', group: '兑换', sort: 51, description: '关：库存字段不显示、不校验不扣减（券码类场景）', default: true },
   { key: 'approval_enabled', name: '兑换需审核', type: 'switch', group: '兑换', sort: 52, description: '开：提交进待审核，管理员发放确认时扣减（工厂原始口径）；关：提交即直接扣减', default: true },

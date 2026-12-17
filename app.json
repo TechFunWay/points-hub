@@ -1,7 +1,7 @@
 {
   "appname": "techfunway-points-hub",
   "display_name": "积分管家",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "desc": "面向工厂班组与会员运营的通用积分与激励平台：成员档案与分组、积分奖惩与流水、扫码带出成员、礼品兑换审核、成员端积分商城与查询码轻入口。",
   "author": "TechFunWay",
   "website": "https://techfunway.wycto.cn",

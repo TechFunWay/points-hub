@@ -62,7 +62,7 @@ async function run() {
   <Shell>
     <div class="pane" style="padding:16px 18px;display:flex;gap:10px;align-items:flex-start">
       <Icon name="db" style="color:var(--b600)" />
-      <div style="font-size:11.5px;color:var(--ink2);line-height:1.8;flex:1">
+      <div style="font-size:calc(11.5px * var(--font-scale, 1));color:var(--ink2);line-height:1.8;flex:1">
         <b style="color:var(--ink)">换库迁移：SQLite 平滑迁到 MySQL / PostgreSQL。</b>迁移只读取源库、写入目标空库，业务代码零改动；迁完改启动参数重启生效。目标库非空会被拒绝，误触不会毁数据。
       </div>
       <span class="pill wait">当前 {{ current === 'sqlite' ? 'SQLite' : current }}</span>

@@ -43,7 +43,7 @@ func init() {
 		defJSONDyn("common_reasons", "常用事由", "积分", 42, `{"items":["首件合格","良品奖励","批量不良返工","质量事故"]}`,
 			"录入页一键选择的快捷事由；仍可自由填写"),
 		defMultiselect("reward_kinds", "权益类型", "兑换", 50, `["physical"]`,
-			opt("physical", "实物礼品"), opt("voucher", "券码"), opt("entitlement", "资格权益")),
+			opt("physical", "实物"), opt("voucher", "券码"), opt("entitlement", "权益")),
 		defSwitch("stock_enabled", "启用库存", "兑换", 51, true,
 			"关：库存字段不显示、不校验不扣减（券码类场景）"),
 		defSwitch("approval_enabled", "兑换需审核", "兑换", 52, true,

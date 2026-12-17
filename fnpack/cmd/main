@@ -137,6 +137,8 @@ start_process() {
     [ -n "${wizard_rate_limit}" ] && extra_args+=(-rate-limit "${wizard_rate_limit}")
     [ -n "${wizard_cors_origin}" ] && extra_args+=(-cors-origin "${wizard_cors_origin}")
     [ -n "${wizard_log_retention_days}" ] && extra_args+=(-log-retention-days "${wizard_log_retention_days}")
+    # 监听地址：留空走受限默认（127.0.0.1 + 局域网 IPv4，不监听 IPv6 全地址）；填 0.0.0.0 才显式放开全部地址（含 IPv6）。
+    [ -n "${wizard_host}" ] && extra_args+=(-host "${wizard_host}")
 
     # 只带一套前端的包：直连目录缺失时退回网关目录，底座据此保持旧的单入口行为。
     local direct_dir="${DIRECT_DIR}"

@@ -104,7 +104,7 @@ const cols = computed(() => [
   <Shell>
     <div class="pane" style="padding:16px 18px;display:flex;gap:10px;align-items:flex-start">
       <Icon name="shield" style="color:var(--b600)" />
-      <div style="flex:1;font-size:11.5px;color:var(--ink2);line-height:1.8">
+      <div style="flex:1;font-size:calc(11.5px * var(--font-scale, 1));color:var(--ink2);line-height:1.8">
         <b style="color:var(--ink)">超管只有一个，全权限不可削减、不可删除。</b>管理员由超管创建并按需勾选权限；普通用户没有后台账号，只能按业务配置的登录方式进用户端。
       </div>
       <button v-if="isSuper" class="btn pri sm" @click="openCreate">＋ 新增管理员</button>
@@ -139,7 +139,7 @@ const cols = computed(() => [
       <div class="sheet" style="max-height:90vh;overflow-y:auto">
         <div class="grab" />
         <h3 style="font-weight:800">{{ editing.id ? '调整权限' : '新增管理员' }}</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">{{ editing.id ? '权限修改后下次请求立即生效' : '账号用于登录后台，请线下告知本人并督促首次登录后改密' }}</div>
+        <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 14px">{{ editing.id ? '权限修改后下次请求立即生效' : '账号用于登录后台，请线下告知本人并督促首次登录后改密' }}</div>
         <div class="fld"><label>登录账号</label><input v-model="form.username" :disabled="!!editing.id" placeholder="字母开头，3-20 位" /></div>
         <div class="fld"><label>姓名 / 备注</label><input v-model="form.name" placeholder="如 张云（行政）" /></div>
         <div v-if="!editing.id" class="fld"><label>初始密码（至少 8 位）</label><input v-model="form.password" type="password" placeholder="初始密码" autocomplete="new-password" /></div>
@@ -160,7 +160,7 @@ const cols = computed(() => [
       <div class="sheet">
         <div class="grab" />
         <h3 style="font-weight:800">重置 {{ pwUser.name }} 的密码</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">重置后旧密码立即失效，请线下告知本人</div>
+        <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 14px">重置后旧密码立即失效，请线下告知本人</div>
         <div class="fld"><label>新密码（至少 8 位）</label><input v-model="newPw" type="password" autocomplete="new-password" /></div>
         <button class="btn pri block" @click="resetPw">确认重置</button>
       </div>

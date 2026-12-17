@@ -1,11 +1,13 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import Shell from './Shell.vue';
 import DataList from '../../components/DataList.vue';
 import Icon from '../../components/Icon.vue';
 import { call, upload, downloadFile } from '../../api.js';
 import { toast } from '../../ui.js';
 import { terms } from '../../terms.js';
+import { takeAdminScannedMember } from '../../utils/adminScan.js';
+import jsQR from 'jsqr';
 
 // 页面 = 积分流水列表；录入收进「添加记录」弹窗，避免表单长期占满首屏。
 const rows = ref([]);
@@ -36,6 +38,7 @@ const busy = ref(false);
 const tagInput = ref('');
 const importResult = ref(null);
 const form = ref({ member_id: '', reward: true, category: '', amount: '10', reason: '', tags: [] });
+const scanSource = ref(false);
 
 // 成员用可搜索下拉：原生 select 在大量成员时不好找，也容易被固定高度裁字。
 const memberQuery = ref('');
@@ -98,7 +101,7 @@ function onDocClick(e) {
   if (memberOpen.value && !pathHasClass(e, 'mpicker')) memberOpen.value = false;
 }
 onMounted(() => document.addEventListener('click', onDocClick));
-onUnmounted(() => document.removeEventListener('click', onDocClick));
+onUnmounted(() => { document.removeEventListener('click', onDocClick); stopCamera(); });
 
 function ledgerParams(withPage) {
   const params = new URLSearchParams();
@@ -175,7 +178,13 @@ async function loadMeta() {
   } catch (e) { /* 配置读取失败时用默认分类 */ }
 }
 
-onMounted(() => { load(); loadMembers(); loadMeta(); });
+onMounted(() => {
+  load(); loadMembers(); loadMeta();
+  // 手机微信「扫一扫」走 /s/:token，管理员会话识别好成员后会把结果暂存到这里；
+  // 进入积分录入页时自动打开添加记录弹窗并带出成员，不切换管理员登录身份。
+  const scanned = takeAdminScannedMember();
+  if (scanned) useScannedMember(scanned);
+});
 
 function pickTab(t) { tab.value = t; page.value = 1; load(); }
 function flip(n) { page.value = Math.max(1, Math.min(Math.ceil(total.value / size) || 1, page.value + n)); load(); }
@@ -188,11 +197,208 @@ const categoryOptions = computed(() => {
 
 function openAdd() {
   form.value = { member_id: '', reward: true, category: '', amount: '10', reason: '', tags: [] };
+  scanSource.value = false;
   memberQuery.value = '';
   memberOpen.value = false;
   memberIndex.value = 0;
   tagInput.value = '';
   showAdd.value = true;
+}
+
+// ---- 管理端扫码识别成员：只带出成员身份，操作人仍是当前登录管理员 ----
+const showScan = ref(false);
+const scanVideo = ref(null);
+const photoInput = ref(null);
+const scanText = ref('');
+const scanStatus = ref('');
+const scanBusy = ref(false);
+const scanCameraOn = ref(false);
+let scanStream = null;
+let scanTimer = 0;
+let scanDetector = null;
+let scanCanvas = null;
+// 手机局域网 HTTP（非安全上下文）下浏览器不给网页摄像头权限；此时不白等 startCamera，
+// 直接调起 input capture 的原生相机拍照识别（系统相机，不需要 HTTPS）。
+const webCameraBlocked = ref(typeof window !== 'undefined' && (window.isSecureContext === false || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia));
+
+// 手机 Edge / 局域网 HTTP 下浏览器不一定有 BarcodeDetector（或根本不开摄像头）；
+// 纯 JS 的 jsQR 兜底：上传/拍照的二维码图片照样能解出来。
+function decodeQrWithJs(source) {
+  const w = source.videoWidth || source.naturalWidth || source.width || 0;
+  const h = source.videoHeight || source.naturalHeight || source.height || 0;
+  if (!w || !h) return '';
+  const scale = Math.min(1, 720 / Math.max(w, h));
+  const cw = Math.max(1, Math.round(w * scale));
+  const ch = Math.max(1, Math.round(h * scale));
+  if (!scanCanvas) scanCanvas = document.createElement('canvas');
+  scanCanvas.width = cw; scanCanvas.height = ch;
+  const ctx = scanCanvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return '';
+  ctx.drawImage(source, 0, 0, cw, ch);
+  const image = ctx.getImageData(0, 0, cw, ch);
+  const code = jsQR(image.data, cw, ch);
+  return code && code.data ? code.data : '';
+}
+
+function stopScanTimer() {
+  if (scanTimer) { clearTimeout(scanTimer); scanTimer = 0; }
+}
+function stopCamera() {
+  stopScanTimer();
+  if (scanStream) { scanStream.getTracks().forEach((t) => t.stop()); scanStream = null; }
+  scanCameraOn.value = false;
+  scanDetector = null;
+  if (scanVideo.value) scanVideo.value.srcObject = null;
+}
+function closeScan() {
+  stopCamera();
+  showScan.value = false;
+  scanText.value = '';
+  scanStatus.value = '';
+  scanBusy.value = false;
+}
+function openScan() {
+  scanText.value = '';
+  scanStatus.value = '';
+  showScan.value = true;
+  if (webCameraBlocked.value) {
+    scanStatus.value = '正在调起系统相机拍照识别…也可直接用微信「扫一扫」扫成员码。';
+    nextTick(() => { if (photoInput.value) photoInput.value.click(); });
+    return;
+  }
+  nextTick(() => startCamera());
+}
+
+function onPhotoCancel() {
+  if (!scanBusy.value) scanStatus.value = '未拍照。可再点下方「拍照识别」，或直接用微信「扫一扫」扫成员码。';
+}
+function scheduleScanResume() {
+  stopScanTimer();
+  scanTimer = window.setTimeout(scanFrame, 2200);
+}
+async function scanFrame() {
+  scanTimer = 0;
+  if (!showScan.value || !scanCameraOn.value || scanBusy.value) return;
+  try {
+    if (scanVideo.value && scanVideo.value.readyState >= 2) {
+      let raw = '';
+      if (scanDetector) {
+        const codes = await scanDetector.detect(scanVideo.value);
+        if (codes && codes.length) raw = codes[0].rawValue || '';
+      } else {
+        raw = decodeQrWithJs(scanVideo.value);
+      }
+      if (raw) { await resolveScan(raw, true); return; }
+    }
+  } catch (e) { /* 单帧识别失败忽略，继续下一帧 */ }
+  if (showScan.value && scanCameraOn.value) scanTimer = window.setTimeout(scanFrame, 260);
+}
+async function startCamera() {
+  stopCamera();
+  if (!showScan.value) return;
+  if (window.isSecureContext === false) {
+    scanStatus.value = '当前是 HTTP 地址，浏览器不允许网页直接开摄像头。已登录管理员时可用微信「扫一扫」扫成员码，或用下方上传/拍照识别二维码，也可手动输入。';
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    scanStatus.value = '当前环境无法打开摄像头。已登录管理员时可用微信「扫一扫」扫成员码，或上传/拍照识别二维码、手动输入。';
+    return;
+  }
+  scanStatus.value = '正在打开摄像头…';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    if (!showScan.value) { stream.getTracks().forEach((t) => t.stop()); return; }
+    scanStream = stream;
+    await nextTick();
+    if (scanVideo.value) { scanVideo.value.srcObject = stream; try { await scanVideo.value.play(); } catch (e) { /* 忽略自动播放限制 */ } }
+    if (typeof BarcodeDetector !== 'undefined') {
+      try { scanDetector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { scanDetector = null; }
+    } else {
+      scanDetector = null;
+    }
+    scanCameraOn.value = true;
+    scanStatus.value = '';
+    stopScanTimer();
+    scanTimer = window.setTimeout(scanFrame, 350);
+  } catch (e) {
+    stopCamera();
+    scanStatus.value = '摄像头未开启：请在浏览器允许摄像头权限；也可用微信「扫一扫」扫成员码，或上传/拍照识别二维码、手动输入。';
+  }
+}
+// 把扫到的文本解析成 /ledger/scan 的请求体：个人码链接 / 原始个人码 → token，其它 → 查询码。
+function parseScanPayload(text) {
+  const raw = String(text == null ? '' : text).trim();
+  if (!raw) return { ok: false, error: '请扫描员工二维码，或输入个人码 / 查询码' };
+  const m = raw.match(/#\/s\/([A-Za-z0-9_-]+)/);
+  if (m) return { ok: true, body: { token: m[1] } };
+  if (/^[A-Za-z0-9]{20,64}$/.test(raw)) return { ok: true, body: { token: raw } };
+  if (/#\/q(?:[?/#]|$)/.test(raw)) return { ok: false, error: '这是统一入口码，不含员工身份信息；请扫员工的个人二维码或工牌' };
+  if (/^https?:\/\//i.test(raw) || raw.includes('#/')) return { ok: false, error: '没有识别到员工个人二维码，请扫员工「我的二维码」或管理端打印的工牌' };
+  if (/\s/.test(raw) || raw.length > 32) return { ok: false, error: '未识别到有效的员工码，请扫码或输入查询码' };
+  return { ok: true, body: { query_code: raw } };
+}
+function resolveScanText() { resolveScan(scanText.value, false); }
+async function resolveScan(raw, fromCamera = false) {
+  if (scanBusy.value) return;
+  const parsed = parseScanPayload(raw);
+  if (!parsed.ok) {
+    scanStatus.value = parsed.error;
+    if (fromCamera) scheduleScanResume();
+    return;
+  }
+  scanBusy.value = true;
+  scanStatus.value = '';
+  try {
+    const m = await call('/pointshub/admin/ledger/scan', { method: 'POST', admin: true, body: parsed.body, quiet: true });
+    closeScan();
+    useScannedMember(m);
+  } catch (e) {
+    scanStatus.value = (e && e.message) || '未找到对应成员或已停用';
+    if (fromCamera) scheduleScanResume();
+  } finally { scanBusy.value = false; }
+}
+function useScannedMember(m) {
+  if (!m || !m.id) { toast('未识别到成员，请重试'); return; }
+  openAdd();
+  form.value.member_id = m.id;
+  memberQuery.value = m.name + '（' + m.code + '）';
+  if (!members.value.some((x) => x.id === m.id)) members.value.push(m);
+  scanSource.value = true;
+  toast('已识别 ' + m.name + '（' + m.code + '），请填写加减分');
+}
+async function scanFromImage(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  scanStatus.value = '';
+  scanBusy.value = true;
+  let url = '';
+  try {
+    url = URL.createObjectURL(file);
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error('图片读取失败'));
+      im.src = url;
+    });
+    let raw = '';
+    if (typeof BarcodeDetector !== 'undefined') {
+      try {
+        const codes = await new BarcodeDetector({ formats: ['qr_code'] }).detect(img);
+        if (codes && codes.length) raw = codes[0].rawValue || '';
+      } catch (err) { /* 原生识别失败时用 jsQR 兜底 */ }
+    }
+    if (!raw) raw = decodeQrWithJs(img);
+    if (!raw) { scanStatus.value = '图片里没有识别到二维码，请换一张清晰的图片'; return; }
+    scanBusy.value = false;
+    await resolveScan(raw, false);
+  } catch (err) {
+    scanBusy.value = false;
+    scanStatus.value = '二维码图片识别失败，请换一张清晰的图片或手动输入';
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+    scanBusy.value = false;
+    e.target.value = '';
+  }
 }
 
 function addTag() {
@@ -226,12 +432,14 @@ async function submit() {
         category: form.value.category,
         reason: form.value.reason.trim(),
         tags: form.value.tags,
+        source: scanSource.value ? 'admin_scan' : 'admin_manual',
       },
     });
     toast((form.value.reward ? '已加 ' : '已扣 ') + n + ' 分，当前余额 ' + d.balance);
     const picked = members.value.find((x) => x.id === Number(form.value.member_id));
     if (picked) picked.balance = d.balance;
     showAdd.value = false;
+    scanSource.value = false;
     page.value = 1;
     await load();
   } catch (e) { /* toast 已提示 */ } finally { busy.value = false; }
@@ -290,6 +498,7 @@ const cols = computed(() => [
         <div class="points-row">
           <div class="ph-title"><h3>{{ terms.points }}流水</h3><span class="kbadge">共 {{ total }} 条</span></div>
           <div class="ph-actions">
+            <button class="btn gh sm scan-btn" @click="openScan"><Icon name="scan" style="width:14px;height:14px" />扫码识别{{ terms.member }}</button>
             <router-link class="btn gh sm" to="/a/points/batch"><Icon name="users" style="width:14px;height:14px" />批量录入</router-link>
             <button class="btn pri sm" @click="openAdd"><Icon name="plus" style="width:14px;height:14px" />添加记录</button>
           </div>
@@ -482,6 +691,41 @@ const cols = computed(() => [
       </div>
     </div>
 
+    <!-- 扫码识别成员：只用管理员登录态调用，不会切换成成员登录 -->
+    <div v-if="showScan" class="mask" @click.self="closeScan">
+      <div class="sheet points-sheet scan-sheet">
+        <div class="grab" />
+        <h3 class="sheet-title">扫码识别{{ terms.member }}</h3>
+        <div class="sheet-sub">只识别{{ terms.member }}身份，仍用当前管理员账号录入；不会切换登录身份</div>
+
+        <div class="scan-box">
+          <video ref="scanVideo" class="scan-video" muted playsinline></video>
+          <div v-if="!scanCameraOn" class="scan-ph">
+            <Icon name="scan" style="width:30px;height:30px" />
+            <span>{{ scanStatus || '正在打开摄像头…' }}</span>
+          </div>
+          <div v-else class="scan-frame" aria-hidden="true"></div>
+        </div>
+        <div v-if="scanCameraOn && scanStatus" class="scan-status" role="status">{{ scanStatus }}</div>
+        <div class="scan-tip">手机端可直接用微信「扫一扫」扫{{ terms.member }}的「我的二维码」或工牌：当前已登录管理员会自动识别并回到本页录入，不会跳去成员登录。也可对准摄像头、用扫码枪或手动输入。</div>
+
+        <div class="fld" style="margin-top:10px">
+          <label>手动输入 / 扫码枪输入</label>
+          <div class="scan-manual">
+            <input v-model="scanText" placeholder="员工码链接、个人码或查询码" autocomplete="off" @keydown.enter.prevent="resolveScanText" />
+            <button class="btn pri" :disabled="scanBusy" type="button" @click="resolveScanText">识别</button>
+          </div>
+        </div>
+
+        <div class="scan-tools">
+          <label class="btn gh sm" style="cursor:pointer">上传二维码图片<input class="scan-file" type="file" accept="image/*" style="display:none" @change="scanFromImage" /></label>
+          <label class="btn sm" :class="webCameraBlocked ? 'pri' : 'gh'" style="cursor:pointer">拍照识别<input ref="photoInput" class="scan-file" type="file" accept="image/*" capture="environment" style="display:none" @change="scanFromImage" @cancel="onPhotoCancel" /></label>
+          <button v-if="!webCameraBlocked" class="btn gh sm" type="button" @click="startCamera">重新打开摄像头</button>
+        </div>
+        <button class="btn block" style="margin-top:8px;color:var(--muted)" type="button" @click="closeScan">取消</button>
+      </div>
+    </div>
+
     <div v-if="importResult" class="mask" @click.self="importResult = null">
       <div class="sheet points-sheet">
         <div class="grab" />
@@ -509,30 +753,30 @@ const cols = computed(() => [
 .points-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .ph-actions { display: flex; align-items: center; gap: 6px; }
 .ph-title { display: flex; align-items: baseline; gap: 8px; }
-.ph-title h3 { font-size: 14px; font-weight: 800; }
+.ph-title h3 { font-size: calc(14px * var(--font-scale, 1)); font-weight: 800; }
 .tool-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
-.sortsel { height: 32px; border: 1px solid var(--line); background: var(--card2); color: var(--ink); border-radius: 9px; padding: 0 8px; font-size: 12px; }
+.sortsel { height: 32px; border: 1px solid var(--line); background: var(--card2); color: var(--ink); border-radius: 9px; padding: 0 8px; font-size: calc(12px * var(--font-scale, 1)); }
 .filterbtn.on { border-color: color-mix(in srgb, var(--b500) 45%, transparent); color: var(--b600); background: var(--b50); }
-.fcount { display: inline-flex; align-items: center; justify-content: center; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: var(--b600); color: #fff; font-size: 9.5px; font-weight: 800; margin-left: 2px; }
-.filter-tip { font-size: 10.5px; color: var(--muted); padding: 6px 4px 0; }
+.fcount { display: inline-flex; align-items: center; justify-content: center; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: var(--b600); color: #fff; font-size: calc(9.5px * var(--font-scale, 1)); font-weight: 800; margin-left: 2px; }
+.filter-tip { font-size: calc(10.5px * var(--font-scale, 1)); color: var(--muted); padding: 6px 4px 0; }
 .filter-pane { margin-bottom: 12px; }
 .filters { display: grid; grid-template-columns: 1.4fr 1fr .8fr .8fr auto; gap: 10px; align-items: end; padding: 13px 16px; }
 .filters .fld { margin: 0; }
-.filters .fld label { font-size: 10.5px; margin-bottom: 4px; }
-.filters input, .filters select { height: 38px; font-size: 16px; padding: 0 11px; }
+.filters .fld label { font-size: calc(10.5px * var(--font-scale, 1)); margin-bottom: 4px; }
+.filters input, .filters select { height: 38px; font-size: calc(16px * var(--font-scale, 1)); padding: 0 11px; }
 .filter-actions { display: flex; gap: 6px; }
 .points-hint { margin: 0 2px 10px; }
 .points-list { padding-top: 2px; }
 .io-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .linkbtn { border: 0; background: none; color: var(--b600); font-weight: 700; cursor: pointer; padding: 0; font-size: inherit; }
 .err-list { max-height: 40vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px; margin: 2px 0 4px; }
-.errmsg { color: var(--bad); font-size: 11px; text-align: right; flex: 1; margin-left: 10px; }
-.all-ok { font-size: 12px; color: var(--muted); text-align: center; padding: 10px 0; }
+.errmsg { color: var(--bad); font-size: calc(11px * var(--font-scale, 1)); text-align: right; flex: 1; margin-left: 10px; }
+.all-ok { font-size: calc(12px * var(--font-scale, 1)); color: var(--muted); text-align: center; padding: 10px 0; }
 .seg-tabs { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); background: var(--card2); border-radius: 10px; }
-.seg-tabs button { border: 0; background: none; color: var(--ink2); font-size: 12px; line-height: 1; padding: 7px 11px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+.seg-tabs button { border: 0; background: none; color: var(--ink2); font-size: calc(12px * var(--font-scale, 1)); line-height: 1; padding: 7px 11px; border-radius: 8px; cursor: pointer; font-weight: 600; }
 .seg-tabs button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .06); font-weight: 700; }
 
-.chg { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 13px; }
+.chg { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: calc(13px * var(--font-scale, 1)); }
 .chg-ic { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
 .chg-ic .ic { width: 12px; height: 12px; stroke-width: 2.6; }
 .chg.in { color: var(--ok); }
@@ -550,24 +794,24 @@ const cols = computed(() => [
   .points-list :deep(td.col-reason) { max-width: 380px; }
 }
 .dash { color: var(--muted); }
-.time-text { font-size: 13px; font-weight: 600; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.time-text { font-size: calc(13px * var(--font-scale, 1)); font-weight: 600; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .taglist { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.ptag { display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; border-radius: 999px; background: var(--b50); color: var(--b600); font-size: 10.5px; line-height: 1.6; font-weight: 600; white-space: nowrap; }
+.ptag { display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; border-radius: 999px; background: var(--b50); color: var(--b600); font-size: calc(10.5px * var(--font-scale, 1)); line-height: 1.6; font-weight: 600; white-space: nowrap; }
 .ptag.more { background: var(--card2); color: var(--muted); }
-.taglist .ptag { font-size: 9.5px; padding: 1px 5px; line-height: 1.5; }
-.ptag.editable { padding: 3px 4px 3px 8px; font-size: 12px; }
-.ptag.editable button { border: 0; background: none; color: var(--b600); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 3px; }
+.taglist .ptag { font-size: calc(9.5px * var(--font-scale, 1)); padding: 1px 5px; line-height: 1.5; }
+.ptag.editable { padding: 3px 4px 3px 8px; font-size: calc(12px * var(--font-scale, 1)); }
+.ptag.editable button { border: 0; background: none; color: var(--b600); cursor: pointer; font-size: calc(14px * var(--font-scale, 1)); line-height: 1; padding: 0 3px; }
 
 .points-sheet { max-width: 460px; max-height: 92vh; overflow-y: auto; }
-.sheet-title { font-size: 17px; font-weight: 800; margin: 0; }
-.sheet-sub { font-size: 11px; color: var(--muted); margin: 3px 0 14px; }
+.sheet-title { font-size: calc(17px * var(--font-scale, 1)); font-weight: 800; margin: 0; }
+.sheet-sub { font-size: calc(11px * var(--font-scale, 1)); color: var(--muted); margin: 3px 0 14px; }
 .pform { display: grid; gap: 12px; }
 .pform .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pform .fld { margin: 0; }
-.pform label { font-size: 11px; color: var(--ink2); font-weight: 700; margin-bottom: 5px; display: block; }
-.pform input, .pform select { width: 100%; height: 40px; font-size: 16px; padding: 0 12px; line-height: normal; }
+.pform label { font-size: calc(11px * var(--font-scale, 1)); color: var(--ink2); font-weight: 700; margin-bottom: 5px; display: block; }
+.pform input, .pform select { width: 100%; height: 40px; font-size: calc(16px * var(--font-scale, 1)); padding: 0 12px; line-height: normal; }
 .pform select { padding-right: 30px; }
-.pform textarea { width: 100%; min-height: 82px; padding: 10px 12px; font-size: 16px; line-height: 1.55; border: 1.5px solid var(--line); border-radius: 11px; background: var(--card2); color: var(--ink); outline: none; resize: vertical; }
+.pform textarea { width: 100%; min-height: 82px; padding: 10px 12px; font-size: calc(16px * var(--font-scale, 1)); line-height: 1.55; border: 1.5px solid var(--line); border-radius: 11px; background: var(--card2); color: var(--ink); outline: none; resize: vertical; }
 .pform textarea:focus { border-color: var(--b500); background: var(--card); box-shadow: 0 0 0 4px color-mix(in srgb, var(--b500) 12%, transparent); }
 
 /* 可搜索成员下拉 */
@@ -579,23 +823,23 @@ const cols = computed(() => [
 .mp-item { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; border: 0; background: none; padding: 8px 9px; border-radius: 9px; cursor: pointer; color: var(--ink); text-align: left; }
 .mp-item:hover, .mp-item.on { background: var(--card2); }
 .mp-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.mp-name b { font-size: 13px; }
-.mp-name em { font-style: normal; font-size: 10.5px; color: var(--muted); }
-.mp-bal { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
-.mp-empty { padding: 12px; text-align: center; font-size: 11px; color: var(--muted); }
+.mp-name b { font-size: calc(13px * var(--font-scale, 1)); }
+.mp-name em { font-style: normal; font-size: calc(10.5px * var(--font-scale, 1)); color: var(--muted); }
+.mp-bal { font-size: calc(10.5px * var(--font-scale, 1)); color: var(--muted); white-space: nowrap; }
+.mp-empty { padding: 12px; text-align: center; font-size: calc(11px * var(--font-scale, 1)); color: var(--muted); }
 
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.seg button { height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1.5px solid var(--line); border-radius: 11px; background: var(--card); color: var(--ink2); font-size: 13px; font-weight: 700; cursor: pointer; }
+.seg button { height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1.5px solid var(--line); border-radius: 11px; background: var(--card); color: var(--ink2); font-size: calc(13px * var(--font-scale, 1)); font-weight: 700; cursor: pointer; }
 .seg button .ic { width: 13px; height: 13px; }
 .seg button.in.on { border-color: color-mix(in srgb, var(--ok) 55%, transparent); background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); }
 .seg button.out.on { border-color: color-mix(in srgb, var(--bad) 50%, transparent); background: color-mix(in srgb, var(--bad) 10%, transparent); color: var(--bad); }
 
 .quick-reasons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.qchip { border: 1px solid var(--line); background: var(--card2); color: var(--ink2); font-size: 11px; padding: 4px 9px; border-radius: 999px; cursor: pointer; }
+.qchip { border: 1px solid var(--line); background: var(--card2); color: var(--ink2); font-size: calc(11px * var(--font-scale, 1)); padding: 4px 9px; border-radius: 999px; cursor: pointer; }
 .qchip.on { border-color: color-mix(in srgb, var(--b500) 45%, transparent); color: var(--b600); background: var(--b50); }
 
 .tagbox { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 42px; padding: 5px 8px; border: 1.5px solid var(--line); border-radius: 11px; background: var(--card); }
-.tagbox input { flex: 1; min-width: 110px; height: 28px; border: 0; outline: 0; background: transparent; padding: 0; font-size: 16px; }
+.tagbox input { flex: 1; min-width: 110px; height: 28px; border: 0; outline: 0; background: transparent; padding: 0; font-size: calc(16px * var(--font-scale, 1)); }
 .sheet-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
 .sheet-actions .btn { min-width: 96px; }
 
@@ -620,4 +864,17 @@ const cols = computed(() => [
   .pform .two { grid-template-columns: 1fr; }
   .sheet-actions .btn { flex: 1; }
 }
+
+/* 管理端扫码识别成员 */
+.scan-sheet { max-width: 460px; }
+.scan-box { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 300px; margin-bottom: 8px; border-radius: 14px; overflow: hidden; background: #0b101c; display: flex; align-items: center; justify-content: center; color: #cbd5e1; }
+.scan-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px; text-align: center; font-size: calc(12px * var(--font-scale, 1)); line-height: 1.6; }
+.scan-frame { position: absolute; left: 50%; top: 50%; width: 56%; aspect-ratio: 1; border: 2px solid rgba(255,255,255,.9); border-radius: 14px; transform: translate(-50%, -50%); box-shadow: 0 0 0 999px rgba(0, 0, 0, .25); pointer-events: none; }
+.scan-status { margin: 0 0 8px; font-size: calc(11.5px * var(--font-scale, 1)); line-height: 1.6; color: var(--bad); }
+.scan-tip { font-size: calc(11px * var(--font-scale, 1)); line-height: 1.7; color: var(--muted); }
+.scan-manual { display: flex; gap: 8px; }
+.scan-manual input { flex: 1; min-width: 0; width: auto; }
+.scan-manual .btn { flex-shrink: 0; height: 40px; }
+.scan-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 </style>

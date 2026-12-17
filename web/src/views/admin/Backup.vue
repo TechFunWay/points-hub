@@ -101,7 +101,7 @@ function fmtTime(t, short) {
 <template>
   <Shell>
     <div class="pane"><div class="pane-h"><h3>备份与恢复</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri sm" :disabled="busy" @click="create">＋ 立即备份</button><label class="btn gh sm" style="cursor:pointer">上传备份文件<input type="file" accept=".db,.gz,.zip,.tar" style="display:none" @change="upload" /></label></div></div>
-      <div style="padding:0 18px 12px;font-size:11px;color:var(--muted);line-height:1.7">备份目录：<span class="kbadge">{{ dir }}</span> · 自动备份：{{ sched.enabled ? '已开启（' + scheduleText + '）' : '已关闭' }}<br />恢复前自动安全快照；失败自动回滚；支持从本地上传备份文件恢复（换机迁移）。</div>
+      <div style="padding:0 18px 12px;font-size:calc(11px * var(--font-scale, 1));color:var(--muted);line-height:1.7">备份目录：<span class="kbadge">{{ dir }}</span> · 自动备份：{{ sched.enabled ? '已开启（' + scheduleText + '）' : '已关闭' }}<br />恢复前自动安全快照；失败自动回滚；支持从本地上传备份文件恢复（换机迁移）。</div>
       <DataList :columns="cols" :rows="items" row-key="name" empty-text="还没有备份，点右上「立即备份」">
         <template #mobile-title="{ row: b }">
           <div class="dl-title long"><b>{{ b.name }}</b></div>
@@ -164,29 +164,29 @@ function fmtTime(t, short) {
       </div>
     </div>
 
-    <div class="pane" style="padding:14px 18px;display:flex;gap:10px"><Icon name="shield" style="color:var(--b600)" /><div style="font-size:11px;color:var(--ink2);line-height:1.7">建议每天自动备份并定期下载一份到本机：NAS 故障时用本地上传恢复。自动备份按本机时区的时间执行，服务在设定时间未运行会在启动后补做一次。</div></div>
+    <div class="pane" style="padding:14px 18px;display:flex;gap:10px"><Icon name="shield" style="color:var(--b600)" /><div style="font-size:calc(11px * var(--font-scale, 1));color:var(--ink2);line-height:1.7">建议每天自动备份并定期下载一份到本机：NAS 故障时用本地上传恢复。自动备份按本机时区的时间执行，服务在设定时间未运行会在启动后补做一次。</div></div>
   </Shell>
 </template>
 <style scoped>
 .sched-switch{display:flex;align-items:center;gap:9px}
-.sched-state{font-size:10.5px;font-weight:700;color:var(--muted)}
+.sched-state{font-size:calc(10.5px * var(--font-scale, 1));font-weight:700;color:var(--muted)}
 .sched-state.on{color:var(--ok)}
 .sched-body{padding:4px 18px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 18px;align-items:end}
 .sched-row{display:flex;flex-direction:column;gap:6px;min-width:0}
-.sched-row label{font-size:10.5px;font-weight:800;color:var(--ink2)}
-.sched-row select,.sched-row input{width:100%;height:38px;background:var(--card2);border:1.5px solid var(--line);border-radius:10px;padding:0 11px;font-size:13.5px;outline:none;color:var(--ink)}
+.sched-row label{font-size:calc(10.5px * var(--font-scale, 1));font-weight:800;color:var(--ink2)}
+.sched-row select,.sched-row input{width:100%;height:38px;background:var(--card2);border:1.5px solid var(--line);border-radius:10px;padding:0 11px;font-size:calc(13.5px * var(--font-scale, 1));outline:none;color:var(--ink)}
 .sched-row select:focus,.sched-row input:focus{border-color:var(--b500);background:var(--card)}
 .sched-row select:disabled,.sched-row input:disabled{opacity:.55;cursor:not-allowed}
 .sched-unit{display:flex;align-items:center;gap:7px}
 .sched-unit input{flex:1;min-width:0}
-.sched-unit span{font-size:10.5px;color:var(--muted);flex-shrink:0}
+.sched-unit span{font-size:calc(10.5px * var(--font-scale, 1));color:var(--muted);flex-shrink:0}
 .sched-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 18px 16px}
-.sched-hint{font-size:10.5px;color:var(--muted);line-height:1.6;flex:1;min-width:200px}
+.sched-hint{font-size:calc(10.5px * var(--font-scale, 1));color:var(--muted);line-height:1.6;flex:1;min-width:200px}
 @media (max-width:767px){
   .sched-body{grid-template-columns:1fr;padding:2px 12px 12px;gap:10px}
-  .sched-row select,.sched-row input{font-size:16px;height:40px}
+  .sched-row select,.sched-row input{font-size:calc(16px * var(--font-scale, 1));height:40px}
   .sched-foot{padding:0 12px 14px}
-  .sched-hint{font-size:10px;min-width:0}
+  .sched-hint{font-size:calc(10px * var(--font-scale, 1));min-width:0}
 }
 </style>
 

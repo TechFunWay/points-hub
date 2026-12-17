@@ -11,6 +11,7 @@ import (
 
 	"github.com/TechFunWay/fungo/core/config"
 	"github.com/TechFunWay/fungo/core/daemon"
+	"github.com/TechFunWay/fungo/core/feature"
 	"github.com/TechFunWay/fungo/core/manifest"
 	// 标准全家桶：空间域 / 业务配置 / 时间线 / 搜索 / 通知 / 备份 / 自更新 / 统计。
 	// 底座已改成「不导入就不装配」，所以这一行必须写；不要哪个件就删对应导入。
@@ -28,6 +29,9 @@ var manifestData []byte
 func main() {
 	// 身份注入只此一处：端口、网关前缀、数据库文件名、发版仓库全部由清单推导。
 	manifest.MustParse(manifestData).Inject()
+	// 系统升级走应用自己的「版本与更新」接口（selfupdate，支持 .fpk 与桌面 tar.gz）；
+	// 停掉底座 core/update 的挂载，避免两套更新入口和飞牛形态定时自动应用。
+	feature.Disable("update")
 
 	// 守护子命令：<应用> setup / start / stop / restart / status（start 支持 --open）。
 	// 不是这几个子命令时 handled=false，继续走原来的前台启动，已有参数不受影响。

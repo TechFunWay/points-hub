@@ -49,6 +49,7 @@ func handleCreateLedger(db *gorm.DB) gin.HandlerFunc {
 			Category string   `json:"category"`
 			Reason   string   `json:"reason"`
 			Tags     []string `json:"tags"`
+			Source   string   `json:"source"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil || req.MemberID == 0 || req.Amount <= 0 || req.Amount > 100000 {
 			response.ErrorBadRequest(c, "请选择成员并填入 1-100000 的分值")
@@ -80,7 +81,11 @@ func handleCreateLedger(db *gorm.DB) gin.HandlerFunc {
 				category = "处罚扣分"
 			}
 		}
-		row := Ledger{MemberID: m.ID, Delta: delta, Category: category, Reason: strings.TrimSpace(req.Reason), Tags: normalizeTags(req.Tags), Source: "admin_manual", OperatorID: c.GetUint("userID"), OperatorName: c.GetString("username"), OccurredAt: nowUTC()}
+		source := "admin_manual"
+		if strings.TrimSpace(req.Source) == "admin_scan" {
+			source = "admin_scan"
+		}
+		row := Ledger{MemberID: m.ID, Delta: delta, Category: category, Reason: strings.TrimSpace(req.Reason), Tags: normalizeTags(req.Tags), Source: source, OperatorID: c.GetUint("userID"), OperatorName: c.GetString("username"), OccurredAt: nowUTC()}
 		if err := db.Create(&row).Error; err != nil {
 			response.ErrorInternal(c, "录入失败，请重试")
 			return

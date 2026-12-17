@@ -18,7 +18,7 @@ const kpis = computed(() => {
   return [
     { t: t.member + '总数', v: x.members || 0, d: `在职 ${x.active_members || 0} 人`, c: 'var(--b600)', to: '/a/members' },
     { t: '待审核兑换', v: x.pending || 0, d: x.pending ? '需尽快处理' : '暂无待办', c: 'var(--warn)', warn: !!x.pending, to: '/a/audit' },
-    { t: '上架' + t.reward, v: x.rewards || 0, d: '实物 / 券码 / 资格', c: 'var(--ok)', to: '/a/gifts' },
+  { t: '上架' + t.reward, v: x.rewards || 0, d: '实物 / 券码 / 权益', c: 'var(--ok)', to: '/a/gifts' },
     { t: '今日流水', v: x.today_count || 0, d: `+${x.today_plus || 0} / -${x.today_minus || 0} 分`, c: 'var(--bad)', to: '/a/points' },
   ];
 });
@@ -70,7 +70,7 @@ function rsW(v) { return rsTotal.value ? (v / rsTotal.value) * 100 + '%' : '0%';
       </router-link>
     </div>
 
-    <div v-if="loading" class="pane" style="padding:24px;text-align:center;color:var(--muted);font-size:12px">加载统计…</div>
+    <div v-if="loading" class="pane" style="padding:24px;text-align:center;color:var(--muted);font-size:calc(12px * var(--font-scale, 1))">加载统计…</div>
 
     <template v-else>
       <div class="chart-grid">

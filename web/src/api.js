@@ -76,12 +76,13 @@ export async function call(path, opts = {}) {
 
 // 支持作者「已支持」匿名计数：管理端与成员端各走自己的已登录路由
 // （成员令牌不是底座 user，不能直接调底座的 /api/donate/support）。
-export async function sendDonateSupport(scope) {
+export async function sendDonateSupport(scope, amount = 0) {
   if (MOCK) return true;
   const token = scope === 'member' ? memberToken() : adminToken();
   const path = scope === 'member' ? '/pointshub/me/donate/support' : '/pointshub/admin/donate/support';
+  const amt = Number(amount);
   try {
-    const res = await fetch(base + path, { method: 'POST', headers: applyAuthHeader({}, token) });
+    const res = await fetch(base + path, { method: 'POST', headers: { ...applyAuthHeader({}, token), 'Content-Type': 'application/json' }, body: JSON.stringify({ amount: Number.isFinite(amt) && amt > 0 ? amt : 0 }) });
     const data = await res.json();
     return !!(data && data.data && data.data.ok);
   } catch (e) {

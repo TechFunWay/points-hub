@@ -89,7 +89,7 @@ const cols = computed(() => [
 
     <div class="pane" style="padding:16px 18px;display:flex;gap:10px">
       <Icon name="shield" style="color:var(--b600)" />
-      <div style="font-size:11px;color:var(--ink2);line-height:1.7">strict 审核策略：提交时已冻结积分，点「通过并发放」时再实时校验库存，不足即拒绝、不发实物；通过后单事务扣库存并留审核人。驳回会把冻结的积分原额返还。</div>
+      <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--ink2);line-height:1.7">strict 审核策略：提交时已冻结积分，点「通过并发放」时再实时校验库存，不足即拒绝、不发实物；通过后单事务扣库存并留审核人。驳回会把冻结的积分原额返还。</div>
     </div>
 
     <!-- 审核详情 -->
@@ -97,7 +97,7 @@ const cols = computed(() => [
       <div class="sheet" style="max-height:90vh;overflow-y:auto">
         <div class="grab" />
         <h3 style="font-weight:800">审核兑换</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">单号 #{{ cur.id }} · 提交于 {{ fmt(cur.created_at) }}</div>
+        <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 14px">单号 #{{ cur.id }} · 提交于 {{ fmt(cur.created_at) }}</div>
 
         <div class="audit-who">
           <span class="ua" style="width:36px;height:36px">{{ cur.member_name[0] }}</span>

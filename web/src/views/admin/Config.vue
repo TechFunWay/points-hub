@@ -104,7 +104,7 @@ async function save() {
       <div class="sheet" style="max-height:90vh;overflow-y:auto">
         <div class="grab" />
         <h3 style="font-weight:800">{{ editing.name }}</h3>
-        <div style="font-size:10.5px;color:var(--muted);margin:4px 0 12px">{{ editing.description }}（只能改值，不能改键与类型）</div>
+        <div style="font-size:calc(10.5px * var(--font-scale, 1));color:var(--muted);margin:4px 0 12px">{{ editing.description }}（只能改值，不能改键与类型）</div>
 
         <template v-if="editing.type === 'switch'">
           <div class="cfrow" style="padding:14px 0"><div class="ci"><b>开启业务能力</b></div><div class="sw" :class="{ on: draft === true }" @click="draft = !draft"></div></div>
@@ -135,7 +135,7 @@ async function save() {
         <template v-else-if="editing.type === 'json'">
           <div class="fld">
             <label>JSON（保存前自动校验）</label>
-            <textarea v-model="draft" rows="8" style="font-family:ui-monospace,monospace;font-size:16px" />
+            <textarea v-model="draft" rows="8" style="font-family:ui-monospace,monospace;font-size:calc(16px * var(--font-scale, 1))" />
           </div>
           <button class="btn gh sm" style="margin-bottom:12px" @click="formatJSON">格式化 JSON</button>
         </template>

@@ -40,6 +40,11 @@ func init() {
 			if err := sysSet(db, "allow_register", "false"); err != nil {
 				return err
 			}
+			// 系统升级由本应用「版本与更新」手动触发；关掉底座自更新的飞牛定时自动应用，
+			// 避免管理员还没点更新就被后台悄悄替换（用户 2026-12-16 口径）。
+			if err := sysSet(db, "auto_update_enabled", "false"); err != nil {
+				return err
+			}
 			if err := seedDemoData(db); err != nil {
 				return err
 			}
@@ -90,6 +95,7 @@ func setupAppAdminRoutes(api *gin.RouterGroup, db *gorm.DB) {
 	admin.PUT("/profile/security", requireAdmin(db, ""), handleAdminSecurity(db))
 	admin.GET("/entry-code", requireAdmin(db, "member.view"), handleEntryCode(db))
 	admin.POST("/donate/support", requireAdmin(db, ""), handleDonateSupport(db))
+	registerUpdateCenterRoutes(admin, db)
 
 	view := admin.Group("", requireAdmin(db, "member.view"))
 	view.GET("/members", handleListMembers(db))

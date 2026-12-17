@@ -3,10 +3,15 @@ import { computed, ref, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../../components/Icon.vue';
 import SupportEntry from '../../components/SupportEntry.vue';
+import UpdateDialog from '../../components/UpdateDialog.vue';
 import { setAdminToken, call, serverLogout } from '../../api.js';
 import { getMode, setMode } from '../../theme.js';
 import { siteName, applySiteName } from '../../site.js';
 import { terms, applyTerms } from '../../terms.js';
+import {
+  currentVersion, latestVersion, hasUpdate, updateBannerVisible,
+  openUpdateDialog, dismissUpdateBanner, refreshUpdate, loadAppVersion,
+} from '../../updates.js';
 
 const route = useRoute(); const r = useRouter();
 const drawer = ref(false);
@@ -64,6 +69,8 @@ onMounted(async () => {
     applyTerms(s.terms);
   } catch (e) {}
   try { me.value = await call('/pointshub/admin/profile', { admin: true, quiet: true }); } catch (e) {}
+  loadAppVersion();
+  refreshUpdate(false);
 });
 async function logout() {
   // 先让服务端清掉网关域会话 Cookie，再清本地令牌；顺序反了会把清除请求也丢掉。
@@ -78,6 +85,10 @@ function onDocClick(e) {
 }
 onMounted(() => document.addEventListener('click', onDocClick));
 onUnmounted(() => document.removeEventListener('click', onDocClick));
+
+let updateTimer = 0;
+onMounted(() => { updateTimer = window.setInterval(() => refreshUpdate(false), 30 * 60 * 1000); });
+onUnmounted(() => clearInterval(updateTimer));
 
 watch(() => route.path, () => { drawer.value = false; menuOpen.value = false; });
 </script>
@@ -99,6 +110,10 @@ watch(() => route.path, () => { drawer.value = false; menuOpen.value = false; })
           <div class="crumb">管理后台 / {{ title }}<b>{{ title }}</b></div>
         </div>
         <div class="hright">
+          <button class="verbtn" type="button" :class="{ has: hasUpdate }" :title="'当前版本 ' + currentVersion + (hasUpdate ? ' · 有新版本' : '')" @click="openUpdateDialog">
+            <span class="num">{{ currentVersion || '—' }}</span>
+            <span v-if="hasUpdate" class="verdot" aria-hidden="true"></span>
+          </button>
           <button class="btn gh sm themebtn" @click="setMode(getMode() === 'dark' ? 'light' : 'dark')">{{ getMode() === 'dark' ? '☀️' : '🌙' }}</button>
           <div class="usermenu" ref="userMenu">
             <button class="auser" :class="{ open: menuOpen }" @click="menuOpen = !menuOpen" aria-haspopup="menu" :aria-expanded="menuOpen">
@@ -119,7 +134,17 @@ watch(() => route.path, () => { drawer.value = false; menuOpen.value = false; })
           </div>
         </div>
       </header>
-      <div class="main"><SupportEntry scope="admin" /><slot /></div>
+      <div class="main">
+        <div v-if="updateBannerVisible" class="upd-banner" role="status">
+          <div class="upd-banner-tx"><span class="upd-tag">发现新版本</span><span><b>{{ latestVersion }}</b>（当前 {{ currentVersion }}）可更新，查看更新日志后由超级管理员手动更新。</span></div>
+          <div class="upd-banner-acts">
+            <button class="btn pri sm" type="button" @click="openUpdateDialog">查看更新</button>
+            <button class="upd-banner-x" type="button" aria-label="关闭更新提示" @click="dismissUpdateBanner">×</button>
+          </div>
+        </div>
+        <SupportEntry scope="admin" /><slot />
+      </div>
     </div>
   </div>
+  <UpdateDialog />
 </template>
