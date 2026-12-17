@@ -121,7 +121,7 @@ async function saveSecurity() {
 
     <div class="pane" style="padding:14px 18px;display:flex;gap:10px;align-items:flex-start">
       <Icon name="shield" style="color:var(--b600)" />
-      <div style="font-size:11px;color:var(--ink2);line-height:1.8">
+      <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--ink2);line-height:1.8">
         密码与安全答案只保存在本机数据库，不会上传。修改密码后当前登录状态保持有效；如果是公共电脑，请改完密码后从右上角菜单退出登录。
       </div>
     </div>

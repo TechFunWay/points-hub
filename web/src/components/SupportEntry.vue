@@ -6,8 +6,8 @@
     <button class="sup-banner-x" title="关闭" aria-label="关闭赞赏横幅" @click="dismissBanner">×</button>
   </div>
 
-  <!-- 浮动按钮只留桌面右下角；手机端用横幅入口，避免遮挡列表操作 -->
-  <button class="sup-float" aria-label="支持作者" @click="open">♥ 支持作者</button>
+  <!-- 浮动按钮桌面常驻；手机端横幅关闭/已支持后也必须还能找到入口 -->
+  <button class="sup-float" :class="{ 'sup-float-behind-banner': showBanner }" aria-label="支持作者" @click="open">♥ 支持作者</button>
 
   <SupportModal v-model="visible" :scope="scope" @seen="onSeen" @dismiss="onDismiss" @supported="onSupported" />
 </template>
@@ -93,6 +93,8 @@ onBeforeUnmount(() => clearTimeout(timer));
 @media (max-width: 767px) {
   .sup-long { display: none; }
   .sup-short { display: inline; }
+  .sup-float { position: fixed; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 40; display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: calc(11.5px * var(--font-scale, 1)); font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14); }
+  .sup-float.sup-float-behind-banner { display: none; }
 }
 @media (min-width: 768px) {
   .sup-float { position: fixed; right: 22px; bottom: 22px; z-index: 40; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08); }

@@ -55,8 +55,8 @@ function fmt(t) { return new Date(t).toLocaleString('zh-CN', { hour12: false, mo
       <div v-else-if="!shown.length" class="card empty">
         <span class="mr-ic" style="background:var(--warnbg);color:var(--warn);margin:0 auto 10px"><Icon name="gift" /></span>
         <b>{{ tab === 'all' ? '还没有兑换申请' : '这个状态下没有记录' }}</b>
-        <span>去{{ info.terms.reward || '礼品' }}商城挑一件，提交后等管理员发放</span>
-        <router-link class="btn pri block" to="/m/shop" style="max-width:220px">去商城看看</router-link>
+        <span>去兑换商城挑一件，提交后等管理员发放</span>
+        <router-link class="btn pri block" to="/m/shop" style="max-width:220px">去兑换商城看看</router-link>
       </div>
 
       <template v-else>

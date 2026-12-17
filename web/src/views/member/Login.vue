@@ -12,6 +12,7 @@ import { getMode, setMode } from '../../theme.js';
 import { info } from './store.js';
 import { captchaRequired, loadLoginSecurity } from '../../security.js';
 import { siteName } from '../../site.js';
+import { currentVersion } from '../../updates.js';
 import Query from './Query.vue';
 
 const r = useRouter();
@@ -151,6 +152,7 @@ async function submit() {
         <div class="login-tools">
           <button class="login-tool-btn" @click="toggleTheme"><Icon :name="dark ? 'sun' : 'moon'" />{{ dark ? '亮色' : '暗色' }}</button>
           <span v-if="MOCK" class="login-mock">Mock · W0001 / 12345678</span>
+          <span v-if="currentVersion" class="login-ver num">{{ currentVersion }}</span>
         </div>
       </main>
     </div>

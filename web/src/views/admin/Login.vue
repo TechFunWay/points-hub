@@ -9,6 +9,7 @@ import Captcha from '../../components/Captcha.vue';
 import { getMode, setMode } from '../../theme.js';
 import { captchaRequired, loadLoginSecurity } from '../../security.js';
 import { siteName } from '../../site.js';
+import { currentVersion } from '../../updates.js';
 import { onFnOSGateway } from '../../gateway.js';
 
 const r = useRouter();
@@ -244,6 +245,7 @@ async function finishFnos(d) {
         <div class="login-tools">
           <button class="login-tool-btn" @click="toggleTheme"><Icon :name="dark ? 'sun' : 'moon'" />{{ dark ? '亮色' : '暗色' }}</button>
           <span v-if="MOCK" class="login-mock">Mock · admin / 12345678</span>
+          <span v-if="currentVersion" class="login-ver num">{{ currentVersion }}</span>
         </div>
       </main>
     </div>

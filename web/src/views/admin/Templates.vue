@@ -19,7 +19,7 @@ async function load() {
 onMounted(load);
 const modeLabel = { query_code: '统一码+查询码', personal_qrcode: '个人唯一码', account_password: '不发入口码' };
 const loginLabel = { query_code: '查询码', account_password: '账号密码', employee_password: '工号密码' };
-const kindLabel = { physical: '实物', voucher: '券码', entitlement: '资格' };
+const kindLabel = { physical: '实物', voucher: '券码', entitlement: '权益' };
 function diff(t) {
   const c = t.configs;
   return [
@@ -104,7 +104,7 @@ async function saveTemplate(alsoApply) {
   <Shell>
     <div class="pane" style="padding:16px 18px;display:flex;gap:10px;align-items:flex-start">
       <Icon name="spark" style="color:var(--b600)" />
-      <div style="flex:1;font-size:11.5px;color:var(--ink2);line-height:1.8"><b style="color:var(--ink)">场景模板 = 一组业务配置的预设值。</b>套用后术语、扫码方式、积分规则、兑换流程一起变；只影响新数据与展示，历史流水与兑换记录不改写。之后仍可在「业务配置」逐项微调。</div>
+      <div style="flex:1;font-size:calc(11.5px * var(--font-scale, 1));color:var(--ink2);line-height:1.8"><b style="color:var(--ink)">场景模板 = 一组业务配置的预设值。</b>套用后术语、扫码方式、积分规则、兑换流程一起变；只影响新数据与展示，历史流水与兑换记录不改写。之后仍可在「业务配置」逐项微调。</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <label class="btn gh sm" style="cursor:pointer">导入模板 JSON<input type="file" accept=".json" style="display:none" @change="pickFile" /></label>
         <button class="btn gh sm" @click="exportCurrent">导出当前配置</button>
@@ -114,8 +114,8 @@ async function saveTemplate(alsoApply) {
     <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
       <div v-for="t in items" :key="t.id" class="pane" style="margin:0">
         <div class="pane-h"><h3>{{ t.name }}</h3><span v-if="t.active" class="pill ok">当前</span><span v-else-if="!t.builtin" class="pill wait">自定义</span></div>
-        <div style="padding:0 18px 14px;font-size:11.5px;color:var(--muted);line-height:1.7">{{ t.desc }}</div>
-        <div style="padding:0 18px 14px"><div v-for="line in diff(t)" :key="line" class="srow" style="font-size:11.5px">{{ line }}</div></div>
+        <div style="padding:0 18px 14px;font-size:calc(11.5px * var(--font-scale, 1));color:var(--muted);line-height:1.7">{{ t.desc }}</div>
+        <div style="padding:0 18px 14px"><div v-for="line in diff(t)" :key="line" class="srow" style="font-size:calc(11.5px * var(--font-scale, 1))">{{ line }}</div></div>
         <div style="padding:0 18px 18px;display:flex;gap:8px">
           <button class="btn pri block sm" style="flex:1" :disabled="busy === t.id" @click="apply(t)">{{ busy === t.id ? '套用中…' : (t.active ? '重新套用' : '套用此模板') }}</button>
           <button class="btn gh sm" style="flex:0 0 auto;white-space:nowrap" @click="exportTemplate(t)">导出</button>
@@ -123,7 +123,7 @@ async function saveTemplate(alsoApply) {
       </div>
     </div>
 
-    <div class="pane" style="padding:14px 18px;font-size:11px;color:var(--muted);line-height:1.8">
+    <div class="pane" style="padding:14px 18px;font-size:calc(11px * var(--font-scale, 1));color:var(--muted);line-height:1.8">
       班级德育、社群贡献等场景可复制最接近的模板后改值：导出 JSON → 改文案与规则 → 导入保存 → 套用。不写代码、不发版。
     </div>
 
@@ -132,7 +132,7 @@ async function saveTemplate(alsoApply) {
       <div class="sheet" style="max-height:88vh;overflow-y:auto">
         <div class="grab" />
         <h3 style="font-weight:800">导入模板：{{ preview.name }}</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 12px">{{ preview.desc || '未填写说明' }}</div>
+        <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 12px">{{ preview.desc || '未填写说明' }}</div>
         <div class="srow"><span>成员称谓</span><b>{{ preview.terms.member }}</b></div>
         <div class="srow"><span>积分称谓</span><b>{{ preview.terms.points }}</b></div>
         <div class="srow"><span>权益称谓</span><b>{{ preview.terms.reward }}</b></div>

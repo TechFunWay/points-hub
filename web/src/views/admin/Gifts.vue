@@ -15,7 +15,7 @@ const busy = ref(false);
 const uploading = ref(false);
 const adjust = ref(null);       // { row, delta, note }
 const detail = ref(null);       // 礼品详情：reward + summary + logs
-const kinds = [['physical', '实物礼品'], ['voucher', '券码'], ['entitlement', '资格权益']];
+const kinds = [['physical', '实物'], ['voucher', '券码'], ['entitlement', '权益']];
 const stockKindLabel = { init: '期初', in: '入库', out: '出库', redeem: '兑换出库', edit: '编辑调整' };
 
 async function load() {
@@ -90,7 +90,7 @@ function editFromDetail() {
   detail.value = null;
   openEdit(r);
 }
-const kindLabel = { physical: '实物', voucher: '券码', entitlement: '资格' };
+const kindLabel = { physical: '实物', voucher: '券码', entitlement: '权益' };
 function stockText(s) { return s == null ? '不限量' : s; }
 const cols = computed(() => [
   { key: 'image', label: '图片', width: '56px', mobile: 'hide' },
@@ -140,7 +140,7 @@ const cols = computed(() => [
       <div class="sheet" style="max-height:90vh;overflow-y:auto">
         <div class="grab" />
         <h3 style="font-weight:800">{{ editing.id ? '编辑' : '新增' }}{{ terms.reward }}</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">名称、图片、所需{{ terms.points }}、库存；图片将随备份一起迁移</div>
+        <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 14px">名称、图片、所需{{ terms.points }}、库存；图片将随备份一起迁移</div>
         <div class="fld"><label>名称</label><input v-model="form.name" placeholder="如 保温杯 500ml" /></div>
         <div class="imgpick">
           <div class="imgprev" :style="form.image ? '' : '--g1:#6366f1;--g2:#a855f7'">
@@ -219,7 +219,7 @@ const cols = computed(() => [
       <div class="sheet">
         <div class="grab" />
         <h3 style="font-weight:800">{{ Number(adjust.delta) >= 0 ? '入库' : '出库' }}</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">{{ adjust.row.name }} · 当前库存 {{ adjust.row.stock }}</div>
+        <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 14px">{{ adjust.row.name }} · 当前库存 {{ adjust.row.stock }}</div>
         <div class="fld"><label>数量（正数入库、负数出库）</label><input v-model="adjust.delta" inputmode="numeric" /></div>
         <div class="fld"><label>备注（可选）</label><input v-model="adjust.note" maxlength="255" placeholder="如：采购入库 / 活动领用" /></div>
         <button class="btn pri block" @click="doAdjust">确认</button>
@@ -237,31 +237,31 @@ const cols = computed(() => [
 .gd-head { display: flex; align-items: center; gap: 12px; }
 .gd-thumb { width: 54px; height: 54px; border-radius: 14px; background: linear-gradient(135deg, var(--g1, #6366f1), var(--g2, #a855f7)); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
 .gd-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.gd-title b { font-size: 16px; font-weight: 800; color: var(--ink); }
+.gd-title b { font-size: calc(16px * var(--font-scale, 1)); font-weight: 800; color: var(--ink); }
 .gd-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
 .gd-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 12px; }
 .gd-stat { border: 1px solid var(--line); background: var(--card2); border-radius: 12px; padding: 10px 6px; text-align: center; }
-.gd-stat b { display: block; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); }
+.gd-stat b { display: block; font-size: calc(20px * var(--font-scale, 1)); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); }
 .gd-stat b.in { color: var(--ok); }
 .gd-stat b.out { color: var(--bad); }
-.gd-stat span { display: block; font-size: 10px; color: var(--muted); margin-top: 2px; }
+.gd-stat span { display: block; font-size: calc(10px * var(--font-scale, 1)); color: var(--muted); margin-top: 2px; }
 .gd-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .gd-section { display: flex; align-items: baseline; justify-content: space-between; margin: 16px 0 8px; }
-.gd-section span { font-size: 12px; font-weight: 800; color: var(--ink); }
-.gd-section em { font-style: normal; font-size: 10px; color: var(--muted); }
+.gd-section span { font-size: calc(12px * var(--font-scale, 1)); font-weight: 800; color: var(--ink); }
+.gd-section em { font-style: normal; font-size: calc(10px * var(--font-scale, 1)); color: var(--muted); }
 .gd-logs { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .gd-log { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line2); }
 .gd-log:last-child { border-bottom: 0; }
-.gd-tag { flex-shrink: 0; font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; line-height: 1.6; }
+.gd-tag { flex-shrink: 0; font-size: calc(9.5px * var(--font-scale, 1)); font-weight: 700; padding: 2px 7px; border-radius: 999px; line-height: 1.6; }
 .gd-tag.in { background: var(--okbg); color: var(--ok); }
 .gd-tag.out { background: var(--badbg); color: var(--bad); }
 .gd-main { flex: 1; min-width: 0; }
-.gd-main b { display: block; font-size: 11.5px; font-weight: 700; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gd-main span { font-size: 9.5px; color: var(--muted); }
+.gd-main b { display: block; font-size: calc(11.5px * var(--font-scale, 1)); font-weight: 700; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-main span { font-size: calc(9.5px * var(--font-scale, 1)); color: var(--muted); }
 .gd-num { flex-shrink: 0; text-align: right; }
-.gd-num b { display: block; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.gd-num b { display: block; font-size: calc(13px * var(--font-scale, 1)); font-weight: 800; font-variant-numeric: tabular-nums; }
 .gd-num b.in { color: var(--ok); }
 .gd-num b.out { color: var(--bad); }
-.gd-num span { font-size: 9.5px; color: var(--muted); }
-.gd-empty { border: 1px dashed var(--line); border-radius: 12px; padding: 22px 12px; text-align: center; font-size: 11px; color: var(--muted); }
+.gd-num span { font-size: calc(9.5px * var(--font-scale, 1)); color: var(--muted); }
+.gd-empty { border: 1px dashed var(--line); border-radius: 12px; padding: 22px 12px; text-align: center; font-size: calc(11px * var(--font-scale, 1)); color: var(--muted); }
 </style>

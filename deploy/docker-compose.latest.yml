@@ -1,12 +1,36 @@
+# 积分管家 Docker 编排（零基础照做）
+#
+# 第一次用，按下面 1-5 步：
+#   1. 先确认本机已安装 Docker（Docker Desktop、OrbStack 或 Linux 上的 Docker Engine）。
+#   2. 在本文件所在目录执行拉取：docker compose -f docker-compose.latest.yml pull
+#   3. 启动：docker compose -f docker-compose.latest.yml up -d
+#   4. 浏览器打开 http://<这台机器的局域网IP>:8915，首次打开设置管理员账号。
+#   5. 看状态：docker compose -f docker-compose.latest.yml ps；看日志：docker compose -f docker-compose.latest.yml logs -f --tail 100。
+#
+# 常见问题：
+#   - 端口 8915 已被占用：把 ports 里的 "8915:8915" 左边改成例如 8916:8915，保存后重新 up -d。
+#   - 拉镜像失败：确认网络能访问 Docker Hub；国内网络可给 Docker 配置镜像加速后再 pull。
+#   - 数据放哪：默认是同级 ./data 文件夹（首次启动自动创建），里面是数据库、上传文件与日志；
+#     升级、重启、改端口都不要删；彻底清空重装先 down，再手动删除 ./data 文件夹。
+#     down -v 不会删除这个绑定目录。
+#   - 旧版如果用命名卷保存数据：先把旧卷内容迁到 ./data 再 up -d，否则看不到旧数据。
+#     迁移示例：docker volume create points-hub-old && docker run --rm -v points-hub-old:/from -v "$PWD/data":/to alpine sh -c 'cd /from && tar cf - . | (cd /to && tar xf -)'
+#
+# 注意：本文件用 :latest 跟随最新版；要固定版本时改用发布目录的 docker-compose.v<版本>.yml。
 services:
-  points-hub:
-    image: techfunways/points-hub:latest
-    container_name: points-hub
-    restart: unless-stopped
+  points-hub: # 服务名；compose 内唯一，不需要改。
+    image: techfunways/points-hub:latest # 使用的镜像和标签；生产建议换成发布目录里固定版本号的 docker-compose.v<版本>.yml。
+    container_name: points-hub # 固定容器名，便于 docker logs points-hub / docker stop points-hub。
+    restart: unless-stopped # 自动重启策略：崩溃或重启机器后自动拉起；手动停止后不自动拉起。
     ports:
-      - "8915:8915"
+      - "8915:8915" # 端口映射「宿主机端口:容器内端口」；左边 8915 被占用时只改左边（如 8916:8915），右边不能改。
     volumes:
-      - ./data:/app/data
+      - ./data:/app/data # 数据目录绑定：左边 ./data 是同级文件夹，右边 /app/data 是程序固定路径；不能删或改成别处。
     environment:
-      TZ: Asia/Shanghai
-      DEVICE_TYPE: docker
+      TZ: Asia/Shanghai # 时区；影响日志与统计日期，默认上海时间，通常不用改。
+      DEVICE_TYPE: docker # 部署形态标记（统计用）；默认 docker，不要改成 fnos。
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8915/api/health | grep -q ok"] # 健康检查命令；容器内访问自身健康接口，返回 ok 才算健康。
+      interval: 30s # 每 30 秒检查一次。
+      timeout: 3s # 单次检查超过 3 秒算失败。
+      retries: 3 # 连续失败 3 次才把容器标记为不健康。

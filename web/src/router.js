@@ -56,6 +56,12 @@ export const router = createRouter({
     { path: '/a/profile', component: AProfile, meta: { admin: true } },
     { path: '/:pathMatch(.*)*', redirect: '/a/login' },
   ],
+  // SPA 换页浏览器会保留上一页的 scrollY：从长流水切到内容少的短页时会卡在页面中间。
+  // 新导航回到顶部；浏览器给出历史滚动位置时按 savedPosition 还原，没有就回顶。
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition;
+    return { top: 0, left: 0 };
+  },
 });
 router.beforeEach((to) => {
   if (to.meta.member && !memberToken()) return '/login';

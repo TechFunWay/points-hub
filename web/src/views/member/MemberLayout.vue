@@ -1,23 +1,23 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../../components/Icon.vue';
 import { call, setMemberToken, serverLogout } from '../../api.js';
 import { getMode, setMode } from '../../theme.js';
-import { info } from './store.js';
+import { info, memberMe, loadMemberMe } from './store.js';
 import { siteName, applySiteName } from '../../site.js';
 
 const route = useRoute(); const r = useRouter();
-const me = ref(null);
+const me = memberMe;
 const navs = [
   { p: '/m', n: '我的积分', t: '首页', i: 'home' },
   { p: '/m/ledger', n: '积分明细', t: '明细', i: 'list' },
-  { p: '/m/shop', n: '礼品商城', t: '商城', i: 'gift' },
+  { p: '/m/shop', n: '兑换商城', t: '兑换商城', i: 'gift' },
   { p: '/m/redemptions', n: '我的兑换', t: '兑换', i: 'trophy' },
   { p: '/m/mine', n: '个人设置', t: '我的', i: 'user' },
 ];
 onMounted(async () => {
-  try { me.value = await call('/pointshub/me', { member: true }); } catch (e) {}
+  try { await loadMemberMe(); } catch (e) {}
   try { const t = await call('/pointshub/public/template'); info.value = Object.assign({}, info.value, t); applySiteName(t.site_name); } catch (e) {}
 });
 async function logout() {

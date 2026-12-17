@@ -158,7 +158,7 @@ const entryCopy = computed(() => {
     return {
       title: '扫码查我的' + terms.value.points,
       sub: '全员扫同一个码，输入各自的查询码查看' + terms.value.points,
-      lines: ['第一步：手机扫码打开查询页', '第二步：输入本人查询码', '第三步：查看' + terms.value.points + '明细与' + terms.value.reward + '商城'],
+      lines: ['第一步：手机扫码打开查询页', '第二步：输入本人查询码', '第三步：查看' + terms.value.points + '明细与兑换商城'],
       footer: '查询码由管理员发放，请本人保管；兑换需管理员确认后发放',
     };
   }
@@ -166,7 +166,7 @@ const entryCopy = computed(() => {
   return {
     title: '扫码登录' + siteName.value,
     sub: '全员扫同一个码，打开' + label + '密码登录页',
-    lines: ['第一步：手机扫码打开登录页', '第二步：输入' + label + '和密码', '第三步：查看' + terms.value.points + '明细与' + terms.value.reward + '商城'],
+    lines: ['第一步：手机扫码打开登录页', '第二步：输入' + label + '和密码', '第三步：查看' + terms.value.points + '明细与兑换商城'],
     footer: label + '和密码由管理员发放，请本人保管',
   };
 });
@@ -270,7 +270,7 @@ function downloadTemplate() {
       <div class="sheet" style="max-height:88vh;overflow-y:auto">
         <div class="grab" />
         <h3 style="font-weight:800">{{ detail.name }} · {{ detail.code }}</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 12px">{{ detail.group_name }} · 当前余额 {{ detail.balance }}</div>
+        <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 12px">{{ detail.group_name }} · 当前余额 {{ detail.balance }}</div>
         <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
           <button class="btn gh sm" @click="showPw = !showPw">设置密码</button>
           <button class="btn gh sm" @click="downloadFile('/pointshub/admin/export/ledger?member_id=' + detail.id, terms.points + '流水_' + detail.code + '.csv')">导出此流水</button>
@@ -278,29 +278,30 @@ function downloadTemplate() {
         <div v-if="showPw" class="fld"><label>新密码（至少 8 位，账号密码 / 工号密码模式使用）</label><div style="display:flex;gap:8px"><input v-model="pw" type="password" placeholder="新密码" autocomplete="new-password" /><button class="btn pri sm" @click="setPw">保存</button></div></div>
         <div style="max-height:44vh;overflow-y:auto">
           <div v-for="l in ledger" :key="l.id" class="srow"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ l.reason || l.category }}</span><b class="num" :style="l.delta >= 0 ? 'color:var(--ok)' : 'color:var(--bad)'">{{ l.delta > 0 ? '+' + l.delta : l.delta }}</b></div>
-          <div v-if="!ledger.length" style="text-align:center;padding:20px;color:var(--muted);font-size:12px">暂无流水</div>
+          <div v-if="!ledger.length" style="text-align:center;padding:20px;color:var(--muted);font-size:calc(12px * var(--font-scale, 1))">暂无流水</div>
         </div>
         <button class="btn gh block" style="margin-top:12px" @click="detail = null">关闭</button>
       </div>
     </div>
 
     <!-- 新增成员 -->
-    <div v-if="showAdd" class="mask" @click.self="showAdd = false">
-      <div class="sheet"><div class="grab" /><h3 style="font-weight:800">新增{{ terms.member }}</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">查询码与个人码自动生成；账号/工号密码登录请同时设置账号与密码</div>
+    <div v-if="showAdd" class="mask add-member-mask">
+      <div class="sheet add-member-sheet"><div class="grab" /><h3 style="font-weight:800">新增{{ terms.member }}</h3>
+        <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 14px">查询码与个人码自动生成；账号/工号密码登录请同时设置账号与密码</div>
         <div class="fld"><label>编号（工号）</label><input v-model="add.code" placeholder="如 A001" /></div>
         <div class="fld"><label>账号（账号密码登录用，可留空）</label><input v-model="add.account" placeholder="如 zhangsan；留空时可用编号登录" autocomplete="off" /></div>
         <div class="fld"><label>密码（可选，至少 8 位，账号/工号密码登录用）</label><input v-model="add.password" type="password" placeholder="留空可稍后设置" autocomplete="new-password" /></div>
         <div class="fld"><label>姓名</label><input v-model="add.name" /></div>
         <div class="fld"><label>{{ terms.group }}</label><input v-model="add.group_name" /></div>
         <button class="btn pri block" :disabled="busy || !add.code || !add.name" @click="addOne">确认新增</button>
+        <button class="btn block" style="margin-top:8px;color:var(--muted)" @click="showAdd = false">取消</button>
       </div>
     </div>
 
     <!-- 编辑成员 -->
     <div v-if="edit" class="mask" @click.self="edit = null">
       <div class="sheet" style="max-height:90vh;overflow-y:auto"><div class="grab" /><h3 style="font-weight:800">编辑{{ terms.member }}</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 14px">{{ edit.name }} · {{ edit.code }}</div>
+        <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 14px">{{ edit.name }} · {{ edit.code }}</div>
         <div class="fld"><label>编号（工号）</label><input v-model="edit.code" /></div>
         <div class="fld"><label>账号（账号密码登录用，可留空）</label><input v-model="edit.account" placeholder="如 zhangsan；留空时用编号登录" autocomplete="off" /></div>
         <div class="fld"><label>姓名</label><input v-model="edit.name" /></div>
@@ -315,7 +316,7 @@ function downloadTemplate() {
       <div class="sheet" style="max-height:90vh;overflow-y:auto">
         <div class="grab" />
         <h3 style="font-weight:800">{{ qrMember.name }} · {{ qrMember.code }}</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 8px">{{ qrMember.group_name }}</div>
+        <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 8px">{{ qrMember.group_name }}</div>
         <div v-if="qrMember.credential" class="qr-cred-box"><span class="qr-cred-label">查询码</span><b class="qr-cred-code num">{{ qrMember.credential }}</b></div>
         <div v-if="qrHint" class="entry-note" style="margin:0 0 12px">{{ qrHint }}</div>
         <div style="display:flex;justify-content:center;padding:6px 0 2px"><QrCode :value="qrMember.url" :size="196" /></div>
@@ -333,7 +334,7 @@ function downloadTemplate() {
       <div class="sheet" style="max-height:90vh;overflow-y:auto">
         <div class="grab" />
         <h3 style="font-weight:800">统一入口码</h3>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 12px">{{ entryCopy.sub }}</div>
+        <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 12px">{{ entryCopy.sub }}</div>
         <div style="display:flex;justify-content:center;padding:6px 0"><QrCode v-if="entry" :value="entry.url" :size="200" /></div>
         <div ref="entryUrlEl" class="kbadge" style="word-break:break-all;margin:8px 0 6px;user-select:all;-webkit-user-select:all">{{ entry ? entry.url : '' }}</div>
         <div class="entry-note">二维码链接固定不变，扫码后按当前「成员使用方式」显示查询页或登录页。</div>
@@ -371,14 +372,14 @@ function downloadTemplate() {
         <div class="grab" />
         <h3 style="font-weight:800">导入结果</h3>
         <div class="stat-band" style="display:flex;margin:12px 0;padding:12px 0;border:1px solid var(--line);border-radius:12px">
-          <div style="flex:1;text-align:center"><div style="font-size:10px;color:var(--muted)">成功</div><b class="num" style="font-size:20px;color:var(--ok)">{{ importResult.success }}</b></div>
+          <div style="flex:1;text-align:center"><div style="font-size:calc(10px * var(--font-scale, 1));color:var(--muted)">成功</div><b class="num" style="font-size:calc(20px * var(--font-scale, 1));color:var(--ok)">{{ importResult.success }}</b></div>
           <div style="width:1px;background:var(--line2)"></div>
-          <div style="flex:1;text-align:center"><div style="font-size:10px;color:var(--muted)">失败</div><b class="num" style="font-size:20px;color:var(--bad)">{{ importResult.failed }}</b></div>
+          <div style="flex:1;text-align:center"><div style="font-size:calc(10px * var(--font-scale, 1));color:var(--muted)">失败</div><b class="num" style="font-size:calc(20px * var(--font-scale, 1));color:var(--bad)">{{ importResult.failed }}</b></div>
         </div>
         <div v-if="importResult.errors && importResult.errors.length" style="max-height:40vh;overflow-y:auto">
-          <div v-for="(e, i) in importResult.errors" :key="i" class="srow"><span>第 {{ e.line }} 行</span><span style="color:var(--bad);font-size:11px">{{ e.message }}</span></div>
+          <div v-for="(e, i) in importResult.errors" :key="i" class="srow"><span>第 {{ e.line }} 行</span><span style="color:var(--bad);font-size:calc(11px * var(--font-scale, 1))">{{ e.message }}</span></div>
         </div>
-        <div v-else style="font-size:11.5px;color:var(--muted);text-align:center;padding:8px 0">全部行导入成功</div>
+        <div v-else style="font-size:calc(11.5px * var(--font-scale, 1));color:var(--muted);text-align:center;padding:8px 0">全部行导入成功</div>
         <button class="btn pri block" style="margin-top:12px" @click="importResult = null">知道了</button>
       </div>
     </div>

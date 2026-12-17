@@ -92,17 +92,23 @@ func handleEntryCode(db *gorm.DB) gin.HandlerFunc {
 
 // handleDonateSupport 赞赏「已支持」匿名计数：复用底座 stats.SendDonate，
 // 管理端与成员端各挂一条已登录路由（成员令牌不是底座 user，不能走底座 /api/donate/support）。
+// 统计被管理员关闭或启动参数关闭时本来就不该发计数，这不是用户点「已支持」失败，
+// 回成功让前端照常收起弹窗、保留本地已支持标记。
 func handleDonateSupport(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		var body struct {
+			Amount float64 `json:"amount"`
+		}
+		_ = c.ShouldBindJSON(&body)
 		if !stats.Enabled(db) {
-			response.ErrorForbidden(c, "统计上报已被管理员禁用")
+			response.Success(c, gin.H{"ok": true, "reported": false})
 			return
 		}
-		if !stats.SendDonate(0) {
+		if !stats.SendDonate(body.Amount) {
 			response.ErrorInternal(c, "支持计数发送失败，请稍后再试")
 			return
 		}
-		response.Success(c, gin.H{"ok": true})
+		response.Success(c, gin.H{"ok": true, "reported": true})
 	}
 }
 

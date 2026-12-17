@@ -41,7 +41,7 @@ docker buildx build \
   --build-arg "BUILD_TIME=${BUILD_TIME}" \
   --build-arg "GIT_COMMIT=${GIT_COMMIT}" \
   --build-arg "APK_MIRROR=${APK_MIRROR:-}" \
-  "${EXTRA_ARGS[@]}" \
+  ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} \
   -t "${IMAGE}:v${VERSION}" -t "${IMAGE}:latest" \
   --output "type=oci,dest=${OUTPUT_FILE}" \
   .
