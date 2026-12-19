@@ -5,7 +5,7 @@ import Icon from '../../components/Icon.vue';
 import SupportEntry from '../../components/SupportEntry.vue';
 import UpdateDialog from '../../components/UpdateDialog.vue';
 import { setAdminToken, call, serverLogout } from '../../api.js';
-import { getMode, setMode } from '../../theme.js';
+import { currentMode, setMode } from '../../theme.js';
 import { siteName, applySiteName } from '../../site.js';
 import { terms, applyTerms } from '../../terms.js';
 import {
@@ -27,6 +27,7 @@ const nav = computed(() => {
   const all = [
     { g: '工作台' },
     { p: '/a/overview', n: '数据概览', i: 'chart' },
+    { p: '/a/leaderboard', n: '积分排行榜', i: 'trophy', perm: 'member.view' },
     { p: '/a/members', n: t.member + '管理', i: 'users', perm: 'member.view' },
     { p: '/a/points', n: t.points + '录入', i: 'write', perm: 'ledger.write' },
     { p: '/a/audit', n: '兑换审核', i: 'check', count: pending.value, perm: 'redemption.review' },
@@ -75,7 +76,7 @@ onMounted(async () => {
 async function logout() {
   // 先让服务端清掉网关域会话 Cookie，再清本地令牌；顺序反了会把清除请求也丢掉。
   await serverLogout();
-  setAdminToken(''); r.replace('/a/login');
+  setAdminToken(''); r.replace('/login');
 }
 function close() { drawer.value = false; }
 
@@ -114,7 +115,7 @@ watch(() => route.path, () => { drawer.value = false; menuOpen.value = false; })
             <span class="num">{{ currentVersion || '—' }}</span>
             <span v-if="hasUpdate" class="verdot" aria-hidden="true"></span>
           </button>
-          <button class="btn gh sm themebtn" @click="setMode(getMode() === 'dark' ? 'light' : 'dark')">{{ getMode() === 'dark' ? '☀️' : '🌙' }}</button>
+          <button class="btn gh sm themebtn" @click="setMode(currentMode() === 'dark' ? 'light' : 'dark')" :title="currentMode() === 'dark' ? '切换到亮色' : '切换到暗色'">{{ currentMode() === 'dark' ? '☀️' : '🌙' }}</button>
           <div class="usermenu" ref="userMenu">
             <button class="auser" :class="{ open: menuOpen }" @click="menuOpen = !menuOpen" aria-haspopup="menu" :aria-expanded="menuOpen">
               <span class="ua">{{ initial }}</span>

@@ -132,6 +132,8 @@ function userView(u) {
     last_login_at: u.last_login_at, created_at: u.created_at,
     has_security_question: !!(u.security_question && u.security_answer),
     security_question: u.security_question || '',
+    security_questions: Array.isArray(u.security_questions) ? u.security_questions.map((x) => x.question) : (u.security_question ? [u.security_question] : []),
+    security_question_count: Array.isArray(u.security_questions) ? u.security_questions.length : (u.security_question ? 1 : 0),
   };
 }
 
@@ -217,6 +219,19 @@ export async function mockRequest(path, { method = 'GET', body, admin = false, m
   const [rawPath, search] = String(path).split('?');
   // 备份恢复页走应用管理代理路径；mock 内部仍用底座同款 /backups 契约。
   const p = rawPath.startsWith('/pointshub/admin/backups') ? rawPath.replace('/pointshub/admin/backups', '/backups') : rawPath;
+  // 备份目录设置（mock）：真实后端是 /pointshub/admin/backup-dir。
+  if (rawPath === '/pointshub/admin/backup-dir') {
+    const cur = () => db.settings.backup_dir || 'data/backups';
+    const view = () => ({ dir: cur(), default_dir: 'data/backups', is_custom: cur() !== 'data/backups', fnos: false, candidates: [{ path: 'data/backups', label: '默认目录（数据目录下的 backups/）', kind: 'default' }], hint: '演示环境：切换仅影响显示。' });
+    if (method === 'GET') return ok(view());
+    if (method === 'PUT') {
+      const v = String((body || {}).path || '').trim();
+      db.settings.backup_dir = v || 'data/backups';
+      saveDb();
+      return ok(view());
+    }
+    return fail(405, '不支持的请求');
+  }
   const url = new URLSearchParams(search || '');
   const me = member ? memberOf() : null;
   const actor = admin ? adminOf() : null;
@@ -450,7 +465,7 @@ export async function mockRequest(path, { method = 'GET', body, admin = false, m
   }
   // ---------- 系统配置（只管系统本身，业务规则在业务配置） ----------
   if (p === '/pointshub/admin/system-configs') {
-    db.systemConfigs = db.systemConfigs || { site_name: '积分管家', admin_session_hours: 12, admin_password_min_length: 10, log_level: 'info', login_captcha_required: true };
+    db.systemConfigs = db.systemConfigs || { site_name: '积分管家', admin_session_hours: 12, admin_password_min_length: 6, log_level: 'info', login_captcha_required: true };
     if (!db.systemConfigs.terms) db.systemConfigs.terms = clonePlain(db.configs.terms);
     if (method === 'GET') return ok({ ...db.systemConfigs });
     if (method === 'PUT') {
@@ -755,12 +770,12 @@ export async function mockRequest(path, { method = 'GET', body, admin = false, m
 
   // ---------- 个人中心 ----------
   if (p === '/pointshub/admin/profile' && method === 'GET') {
-    return ok({ ...userView(actor), password_min_length: Number((db.systemConfigs || {}).admin_password_min_length) || 10 });
+    return ok({ ...userView(actor), password_min_length: Number((db.systemConfigs || {}).admin_password_min_length) || 6 });
   }
   if (p === '/pointshub/admin/profile/password' && method === 'PUT') {
     const b = body || {};
     if (String(b.old_password || '') !== (actor.password || DEMO_PASS)) return fail(400, '当前密码不正确');
-    const min = Number((db.systemConfigs || {}).admin_password_min_length) || 10;
+    const min = Number((db.systemConfigs || {}).admin_password_min_length) || 6;
     const next = String(b.new_password || '');
     if (next.length < min) return fail(400, '新密码至少 ' + min + ' 位');
     if (next === b.old_password) return fail(400, '新密码不能与当前密码相同');
@@ -769,14 +784,39 @@ export async function mockRequest(path, { method = 'GET', body, admin = false, m
   }
   if (p === '/pointshub/admin/profile/security' && method === 'PUT') {
     const b = body || {};
-    const question = String(b.question || '').trim();
-    const answer = String(b.answer || '').trim();
-    if (!question) return fail(400, '请选择安全问题');
-    if (answer.length < 2) return fail(400, '答案至少 2 个字符');
-    actor.security_question = question;
-    actor.security_answer = answer;
+    const list = Array.isArray(b.security_questions) ? b.security_questions : [];
+    if (list.length !== 3) return fail(400, '请设置 3 组安全问题');
+    const seen = new Set();
+    for (let i = 0; i < 3; i++) {
+      const q = String(list[i].question || '').trim();
+      const a = String(list[i].answer || '').trim();
+      if (!q || !a) return fail(400, '请填写第 ' + (i + 1) + ' 组安全问题和答案');
+      if (a.length < 2) return fail(400, '第 ' + (i + 1) + ' 组答案至少 2 个字符');
+      if (seen.has(q.toLowerCase())) return fail(400, '三组安全问题不能重复');
+      seen.add(q.toLowerCase());
+    }
+    actor.security_questions = list.map((x) => ({ question: String(x.question).trim(), answer: String(x.answer).trim() }));
+    actor.security_question = actor.security_questions[0].question;
+    actor.security_answer = actor.security_questions[0].answer;
     saveDb();
-    return ok({ ok: true, security_question: question, has_security_question: true });
+    const qs = actor.security_questions.map((x) => x.question);
+    return ok({ ok: true, security_questions: qs, security_question_count: 3, security_question: qs[0], has_security_question: true });
+  }
+  if (p === '/pointshub/auth/forgot/questions' && method === 'POST') {
+    const account = String((body || {}).account || '').trim();
+    const u = db.users.find((x) => x.username === account && x.status === 'active');
+    const qs = u && Array.isArray(u.security_questions) ? u.security_questions.map((x) => x.question) : [];
+    return ok({ has_questions: qs.length > 0, questions: qs });
+  }
+  if (p === '/pointshub/auth/forgot/reset' && method === 'POST') {
+    const b = body || {};
+    const u = db.users.find((x) => x.username === String(b.account || '').trim() && x.status === 'active');
+    const qa = u && Array.isArray(u.security_questions) ? u.security_questions : [];
+    const ans = Array.isArray(b.answers) ? b.answers : [];
+    if (!qa.length || ans.length !== qa.length || qa.some((x, i) => String(ans[i] || '').trim().toLowerCase() !== x.answer.toLowerCase())) return fail(400, '安全问题答案不正确');
+    if (String(b.new_password || '').length < 6) return fail(400, '新密码至少 6 位');
+    u.password = String(b.new_password); saveDb();
+    return ok({ ok: true });
   }
 
   // ---------- 管理员与权限 ----------

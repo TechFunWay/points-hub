@@ -13,6 +13,7 @@ import (
 	"github.com/TechFunWay/fungo/core/database"
 	"github.com/TechFunWay/fungo/core/model"
 	"github.com/TechFunWay/fungo/core/response"
+	fungouser "github.com/TechFunWay/fungo/core/user"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -62,10 +63,18 @@ func knownPerm(key string) bool {
 }
 
 // hasAdminProfile 判断某个底座账号是不是本应用创建的管理员。
+// isSuperAdminUser 超级管理员只认唯一槽位（super_admin_slot 非空）。
+// 不看 role=admin 本身：旧版按飞牛管理员身份授过 role=admin 但没有槽位的账号不算超管。
+func isSuperAdminUser(u *database.User) bool {
+	return u != nil && u.Role == "admin" && u.SuperAdminSlot != nil
+}
+
 func hasAdminProfile(db *gorm.DB, userID uint) bool {
-	var n int64
-	db.Model(&AdminProfile{}).Where("user_id = ?", userID).Count(&n)
-	return n > 0
+	var p AdminProfile
+	if err := db.Where("user_id = ?", userID).First(&p).Error; err != nil {
+		return false
+	}
+	return len(permsOf(p)) > 0
 }
 
 func permsOf(p AdminProfile) []string {
@@ -116,13 +125,18 @@ func requireAdmin(db *gorm.DB, need string) gin.HandlerFunc {
 		}
 		c.Set("userID", u.ID)
 		c.Set("username", u.Username)
-		if u.Role == "admin" {
+		if isSuperAdminUser(&u) {
 			c.Set("role", "super")
 			c.Set("adminRole", "super")
 			c.Next()
 			return
 		}
 		p := ensureProfile(db, &u)
+		if !isSuperAdminUser(&u) && len(permsOf(p)) == 0 {
+			response.ErrorForbidden(c, "该账号还没有后台权限，请让超级管理员在「管理员权限」里授予权限")
+			c.Abort()
+			return
+		}
 		if !hasPerm(p, need) {
 			response.ErrorForbidden(c, "当前管理员没有被授予该操作权限")
 			c.Abort()
@@ -150,31 +164,67 @@ func adminUserView(db *gorm.DB, u *database.User) gin.H {
 	role := "admin"
 	perms := permsOf(p)
 	name := p.Name
-	if u.Role == "admin" {
+	if isSuperAdminUser(u) {
 		role = "super"
 		perms = []string{"*"}
 		if strings.TrimSpace(name) == "" {
 			name = "超级管理员"
 		}
+	} else if len(perms) == 0 {
+		role = "user"
 	}
 	status := "disabled"
 	if u.Status == 1 {
 		status = "active"
 	}
-	var sq database.SecurityQuestion
-	hasQ := db.Where("user_id = ?", u.ID).First(&sq).Error == nil && sq.Question1 != ""
+	qs := adminSecurityQuestionTexts(db, u.ID)
+	hasQ := len(qs) > 0
 	q := ""
 	if hasQ {
-		q = sq.Question1
+		q = qs[0]
 	}
 	return gin.H{
 		"id": u.ID, "username": u.Username, "name": name, "role": role, "perms": perms,
 		"status": status, "last_login_at": p.LastLoginAt, "created_at": u.CreatedAt,
 		"has_security_question": hasQ, "security_question": q,
+		"security_questions": qs, "security_question_count": len(qs),
+		"has_password": u.Password != "", "email": u.Email, "phone": u.Phone,
+		"fnos_bound": u.FnOSUserID != nil,
 	}
 }
 
 // ---- 个人中心 ----
+
+// handleAdminProfileAccount 给「纯飞牛账号」（跳过建号后没有密码的管理员）补上
+// 本地账号：用户名、密码、邮箱、手机号。已经设过密码的账号走修改密码接口。
+func handleAdminProfileAccount(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u, _, ok := currentAdmin(c, db)
+		if !ok {
+			return
+		}
+		var req struct {
+			Username string `json:"username"`
+			Password string `json:"password"`
+			Email    string `json:"email"`
+			Phone    string `json:"phone"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			response.ErrorBadRequest(c, "请求参数无效")
+			return
+		}
+		if req.Password == "" {
+			response.ErrorBadRequest(c, "请设置登录密码")
+			return
+		}
+		result, err := fungouser.SetLocalAccount(db, u.ID, req.Username, req.Password, req.Email, req.Phone)
+		if err != nil {
+			response.ErrorBadRequest(c, err.Error())
+			return
+		}
+		response.Success(c, result)
+	}
+}
 
 func handleAdminProfile(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -183,7 +233,7 @@ func handleAdminProfile(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		view := adminUserView(db, u)
-		view["password_min_length"] = sysInt(db, "admin_password_min_length", 10)
+		view["password_min_length"] = sysInt(db, "admin_password_min_length", 6)
 		response.Success(c, view)
 	}
 }
@@ -202,7 +252,7 @@ func handleAdminPassword(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorBadRequest(c, "请求参数无效")
 			return
 		}
-		min := sysInt(db, "admin_password_min_length", 10)
+		min := sysInt(db, "admin_password_min_length", 6)
 		if u.Password == "" || !auth.VerifyPassword(u.Password, req.OldPassword) {
 			response.ErrorBadRequest(c, "当前密码不正确")
 			return
@@ -229,51 +279,7 @@ func handleAdminPassword(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
-func handleAdminSecurity(db *gorm.DB) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		u, _, ok := currentAdmin(c, db)
-		if !ok {
-			return
-		}
-		var req struct {
-			Question string `json:"question"`
-			Answer   string `json:"answer"`
-		}
-		if err := c.ShouldBindJSON(&req); err != nil {
-			response.ErrorBadRequest(c, "请求参数无效")
-			return
-		}
-		question := strings.TrimSpace(req.Question)
-		answer := strings.TrimSpace(req.Answer)
-		if question == "" {
-			response.ErrorBadRequest(c, "请选择安全问题")
-			return
-		}
-		if len([]rune(answer)) < 2 {
-			response.ErrorBadRequest(c, "答案至少 2 个字符")
-			return
-		}
-		hash, err := auth.HashPassword(strings.ToLower(answer))
-		if err != nil {
-			response.ErrorInternal(c, "保存失败，请重试")
-			return
-		}
-		var sq database.SecurityQuestion
-		if err := db.Where("user_id = ?", u.ID).First(&sq).Error; err == nil {
-			if err := db.Model(&sq).Updates(map[string]interface{}{"question1": question, "answer1": hash}).Error; err != nil {
-				response.ErrorInternal(c, "保存失败，请重试")
-				return
-			}
-		} else {
-			if err := db.Create(&database.SecurityQuestion{UserID: u.ID, Question1: question, Answer1: hash}).Error; err != nil {
-				response.ErrorInternal(c, "保存失败，请重试")
-				return
-			}
-		}
-		response.Success(c, gin.H{"ok": true, "security_question": question, "has_security_question": true})
-	}
-}
-
+// ---- 管理员与权限 ----
 // ---- 管理员与权限 ----
 
 var usernamePattern = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]{2,19}$`)
@@ -283,15 +289,8 @@ func handleAdminUsers(db *gorm.DB) gin.HandlerFunc {
 		var users []database.User
 		db.Order("id ASC").Find(&users)
 		items := make([]gin.H, 0, len(users))
+		// 列表包含普通用户（role=user、无权限），超级管理员可在这里勾选权限授予后台权限。
 		for i := range users {
-			// 只展示超管与本应用的管理员；底座里其它 role=user 的账号不属于本应用后台。
-			if users[i].Role != "admin" {
-				var cnt int64
-				db.Model(&AdminProfile{}).Where("user_id = ?", users[i].ID).Count(&cnt)
-				if cnt == 0 {
-					continue
-				}
-			}
 			items = append(items, adminUserView(db, &users[i]))
 		}
 		response.Success(c, gin.H{
@@ -338,7 +337,7 @@ func handleCreateAdminUser(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorBadRequest(c, "超管唯一，不能新建第二个超管")
 			return
 		}
-		min := sysInt(db, "admin_password_min_length", 10)
+		min := sysInt(db, "admin_password_min_length", 6)
 		if min < 8 {
 			min = 8
 		}
@@ -397,7 +396,7 @@ func findAdminUser(db *gorm.DB, c *gin.Context) (*database.User, AdminProfile, b
 		response.ErrorNotFound(c, "账号不存在")
 		return nil, AdminProfile{}, false
 	}
-	if u.Role == "admin" {
+	if isSuperAdminUser(&u) {
 		response.ErrorForbidden(c, "超管账号不可修改")
 		return nil, AdminProfile{}, false
 	}

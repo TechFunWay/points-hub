@@ -19,6 +19,8 @@ type memberReq struct {
 	Name      string `json:"name"`
 	GroupName string `json:"group_name"`
 	Password  string `json:"password"`
+	Email     string `json:"email"`
+	Phone     string `json:"phone"`
 }
 
 func handleListMembers(db *gorm.DB) gin.HandlerFunc {
@@ -83,7 +85,16 @@ func handleCreateMember(db *gorm.DB) gin.HandlerFunc {
 			}
 			hash = h
 		}
-		m := Member{Code: strings.TrimSpace(req.Code), Account: account, Name: strings.TrimSpace(req.Name), GroupName: strings.TrimSpace(req.GroupName), Status: "active", Credential: newCredential(db), PersonalToken: newPersonalToken(db), PasswordHash: hash}
+		emailPtr, phonePtr, msg := normalizeMemberContact(req.Email, req.Phone)
+		if msg != "" {
+			response.ErrorBadRequest(c, msg)
+			return
+		}
+		if msg := ensureMemberContactFree(db, 0, emailPtr, phonePtr); msg != "" {
+			response.ErrorBadRequest(c, msg)
+			return
+		}
+		m := Member{Code: strings.TrimSpace(req.Code), Account: account, Name: strings.TrimSpace(req.Name), GroupName: strings.TrimSpace(req.GroupName), Status: "active", Credential: newCredential(db), PersonalToken: newPersonalToken(db), PasswordHash: hash, Email: emailPtr, Phone: phonePtr}
 		if err := db.Create(&m).Error; err != nil {
 			response.ErrorInternal(c, "新增失败，请重试")
 			return
@@ -108,6 +119,8 @@ func handleUpdateMember(db *gorm.DB) gin.HandlerFunc {
 			GroupName *string `json:"group_name"`
 			Status    *string `json:"status"`
 			Password  *string `json:"password"`
+			Email     *string `json:"email"`
+			Phone     *string `json:"phone"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
 			response.ErrorBadRequest(c, "请求参数无效")
@@ -147,6 +160,32 @@ func handleUpdateMember(db *gorm.DB) gin.HandlerFunc {
 				return
 			}
 			upd["password_hash"] = h
+		}
+		if req.Email != nil || req.Phone != nil {
+			email, phone := "", ""
+			if req.Email != nil {
+				email = *req.Email
+			}
+			if req.Phone != nil {
+				phone = *req.Phone
+			}
+			emailPtr, phonePtr, msg := normalizeMemberContact(email, phone)
+			if msg != "" {
+				response.ErrorBadRequest(c, msg)
+				return
+			}
+			if msg := ensureMemberContactFree(db, m.ID, emailPtr, phonePtr); msg != "" {
+				response.ErrorBadRequest(c, msg)
+				return
+			}
+			upd["email"] = nil
+			upd["phone"] = nil
+			if emailPtr != nil {
+				upd["email"] = *emailPtr
+			}
+			if phonePtr != nil {
+				upd["phone"] = *phonePtr
+			}
 		}
 		if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
 			upd["name"] = strings.TrimSpace(*req.Name)

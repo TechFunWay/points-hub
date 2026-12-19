@@ -56,6 +56,27 @@ func init() {
 			opt("strict", "strict 拒绝（推荐）"), opt("lenient", "lenient 超发并告警")),
 		defSwitch("allow_multi_quantity", "允许多件兑换", "兑换", 55, true,
 			"关：兑换数量固定为 1"),
+		defSwitch("leaderboard_enabled", "启用积分排行榜", "排行榜", 70, true,
+			"关：管理端不显示排行榜菜单与页面内容，接口也不返回排行数据"),
+		defMultiselectWithDesc("leaderboard_metrics", "显示的榜单", "排行榜", 71,
+			`["net","balance","plus","minus","redeem"]`,
+			"页面上出现哪些榜单：净得分、当前积分、加分、扣分、兑换，可自由勾选",
+			opt("net", "净得分榜（加分减扣分）"), opt("balance", "当前积分榜"), opt("plus", "加分榜"), opt("minus", "扣分榜"), opt("redeem", "兑换榜")),
+		defRadio("leaderboard_period", "排行周期", "排行榜", 72, "month",
+			"除当前积分榜（始终是累计余额）外，其余榜单按这个周期统计：月度=本月1日至今，年度=1月1日至今",
+			opt("month", "本月"), opt("year", "本年"), opt("all", "全部")),
+		defNumber("leaderboard_top_n", "每榜显示条数", "排行榜", 73, 30, 1, 200,
+			"每个榜单取前 N 名，例如 10 / 30 / 100（1-200）"),
+		defSwitch("leaderboard_exclude_redeem", "榜单不含兑换流水", "排行榜", 74, true,
+			"开：净得分、加分、扣分榜都不计兑换扣减与驳回退回（净得分=加分-扣分）；关：按全部流水统计"),
+		defNumber("leaderboard_activity_limit", "最近动态条数", "排行榜", 75, 30, 0, 200,
+			"页面右侧「最近动态」显示多少条，0=不显示；可与「每榜显示条数」不同（例如榜单 50、动态 30）"),
+		defMultiselectWithDesc("leaderboard_activity_types", "动态包含类型", "排行榜", 76,
+			`["plus","minus","redeem"]`,
+			"最近动态里展示哪些流水类型",
+			opt("plus", "加分"), opt("minus", "扣分"), opt("redeem", "兑换")),
+		defNumber("leaderboard_refresh_seconds", "自动刷新间隔（秒）", "排行榜", 77, 30, 0, 600,
+			"排行榜页面自动重新拉取数据的间隔，0=不自动刷新（仍可手动刷新）"),
 		defNumber("member_session_hours", "成员登录有效期", "安全", 60, 8, 1, 168, "成员端 JWT 令牌有效期（小时），不使用服务端会话"),
 		defNumber("login_fail_threshold", "凭证失败锁定阈值", "安全", 61, 5, 3, 20, "IP+凭证维度连续失败达到即锁定"),
 		defNumber("login_lock_minutes", "锁定时长", "安全", 62, 15, 1, 1440, "锁定时长（分钟），落库重启不失效"),
@@ -82,6 +103,11 @@ func defJSONDyn(key, name, group string, sort int, def, desc string) businesscon
 
 func defRadio(key, name, group string, sort int, def, desc string, opts ...businessconfig.Option) businessconfig.Def {
 	return businessconfig.Def{Key: key, Name: name, Type: businessconfig.TypeRadio, Group: group, Sort: sort, System: true, Enabled: true, Description: desc, Default: def,
+		Options: businessconfig.Options{Options: opts}}
+}
+
+func defMultiselectWithDesc(key, name, group string, sort int, def, desc string, opts ...businessconfig.Option) businessconfig.Def {
+	return businessconfig.Def{Key: key, Name: name, Type: businessconfig.TypeMultiselect, Group: group, Sort: sort, System: true, Enabled: true, Description: desc, Default: def,
 		Options: businessconfig.Options{Options: opts}}
 }
 

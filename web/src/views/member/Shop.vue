@@ -25,7 +25,7 @@ async function submit() {
     sel.value = null;
     // 提交成功要停久一点，让成员看清"积分已冻结、等审核"这件事。
     if (d.status === 'approved') toast('兑换成功，积分与库存已扣减', 4200);
-    else toast('申请已提交，积分已冻结，等待管理员审核；被驳回会自动返还', 5000);
+    else toast('申请已提交，积分已冻结；到「我的兑换」打开兑换二维码给管理员扫码确认，驳回会自动返还', 5000);
     const [x, me] = await Promise.all([call('/pointshub/me/rewards', { member: true }), loadMemberMe()]);
     items.value = x.items || []; balance.value = me.balance;
   } catch (e) { /* toast 已提示 */ } finally { busy.value = false; }

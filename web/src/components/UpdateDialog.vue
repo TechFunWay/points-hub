@@ -102,8 +102,30 @@ const noteLines = computed(() => {
 .upd-actions { display: flex; gap: 8px; margin-top: 14px; }
 .upd-actions .btn { flex: 1; }
 .upd-foot { margin-top: 10px; }
-@media (max-width: 480px) {
-  .upd-vers { grid-template-columns: 1fr; }
-  .upd-sheet { padding: 14px 12px 12px; border-radius: 16px; }
+/* 手机端整体收紧（2026-12-17 用户反馈弹窗太大）：标题、版本行、日志、按钮全部紧凑尺寸 */
+@media (max-width: 767px) {
+  .upd-mask { padding: 10px; }
+  .upd-sheet { max-width: 420px; max-height: 84vh; max-height: 84dvh; padding: 11px 12px 10px; border-radius: 14px; }
+  .upd-head h3 { font-size: calc(14.5px * var(--font-scale, 1)); }
+  .upd-x { width: 26px; height: 26px; font-size: 18px; }
+  .upd-vers { gap: 6px; margin: 7px 0 8px; }
+  .upd-vers > div { padding: 5px 8px; border-radius: 9px; font-size: calc(9.5px * var(--font-scale, 1)); gap: 6px; }
+  .upd-vers > div span { white-space: nowrap; }
+  .upd-vers b { font-size: calc(11px * var(--font-scale, 1)); min-width: 0; overflow-wrap: anywhere; text-align: right; }
+  .upd-error { margin-bottom: 8px; font-size: calc(10.5px * var(--font-scale, 1)); }
+  .upd-new { padding: 6px 9px; border-radius: 9px; font-size: calc(11px * var(--font-scale, 1)); line-height: 1.55; }
+  .upd-name { margin-top: 6px; font-size: calc(10px * var(--font-scale, 1)); }
+  .upd-notes-box { margin-top: 8px; padding: 7px 9px; border-radius: 9px; }
+  .upd-label { font-size: calc(9.5px * var(--font-scale, 1)); margin-bottom: 4px; }
+  .upd-notes { max-height: 30vh; font-size: calc(10.5px * var(--font-scale, 1)); line-height: 1.65; }
+  .upd-muted { font-size: calc(10.5px * var(--font-scale, 1)); }
+  .upd-links { margin: 7px 0 9px; gap: 4px 10px; font-size: calc(10.5px * var(--font-scale, 1)); }
+  .upd-msg { margin-top: 6px; font-size: calc(10.5px * var(--font-scale, 1)); }
+  .upd-hint, .upd-onlysuper, .upd-foot { margin-top: 6px; font-size: calc(9.5px * var(--font-scale, 1)); line-height: 1.6; }
+  .upd-onlysuper { padding: 6px 8px; border-radius: 8px; }
+  .upd-latest { padding: 7px 10px; border-radius: 9px; font-size: calc(11.5px * var(--font-scale, 1)); }
+  .upd-actions { gap: 6px; margin-top: 9px; }
+  .upd-actions .btn { height: 32px; padding: 0 10px; border-radius: 9px; font-size: calc(11.5px * var(--font-scale, 1)); }
+  .upd-foot { margin-top: 8px; }
 }
 </style>

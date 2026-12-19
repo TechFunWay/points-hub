@@ -7,7 +7,7 @@ import { call, setMemberToken, MOCK } from '../../api.js';
 import Icon from '../../components/Icon.vue';
 import LoginFace from '../../components/LoginFace.vue';
 import Captcha from '../../components/Captcha.vue';
-import { getMode, setMode } from '../../theme.js';
+import { currentMode, setMode } from '../../theme.js';
 import { info } from './store.js';
 import { captchaRequired, loadLoginSecurity } from '../../security.js';
 
@@ -24,7 +24,7 @@ const err = ref('');
 const focusField = ref('');
 const shake = ref(false);
 const success = ref(false);
-const dark = ref(getMode() === 'dark');
+const dark = ref(currentMode() === 'dark');
 function toggleTheme() { dark.value = !dark.value; setMode(dark.value ? 'dark' : 'light'); }
 
 onMounted(async () => {
@@ -120,7 +120,7 @@ async function submit() {
           <div v-if="err" class="login-err">{{ err }}</div>
           <button class="btn pri block" :disabled="busy" type="submit">{{ busy ? '查询中…' : '查询我的积分' }}</button>
           <p class="login-note">查询码由管理员发放，印在工牌或贴在公示栏</p>
-          <router-link class="login-admin" to="/a/login">管理员登录 ›</router-link>
+          <router-link class="login-admin" to="/login">管理员登录 ›</router-link>
         </form>
         <div v-else class="login-card"><div class="login-card-h"><b>积分查询</b><span>正在读取登录方式…</span></div></div>
 

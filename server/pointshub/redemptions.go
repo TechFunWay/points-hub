@@ -21,7 +21,88 @@ func redemptionView(r *Redemption) gin.H {
 		"reward_id": r.RewardID, "reward_name": r.RewardName, "cost_snapshot": r.CostSnapshot, "quantity": r.Quantity, "total_cost": r.TotalCost,
 		"status": r.Status, "applicant_remark": r.ApplicantRemark, "decided_by": r.DecidedBy, "decided_by_name": r.DecidedByName,
 		"decided_at": r.DecidedAt, "fulfilled_at": r.FulfilledAt, "decision_remark": r.DecisionRemark, "created_at": r.CreatedAt,
+		"qr_token": r.QrToken, "qr_valid": r.Status == "pending" && r.QrToken != nil && *r.QrToken != "",
 	}
+}
+
+// newRedemptionToken 生成兑换凭证二维码的随机令牌（32~48 位字母数字）。
+func newRedemptionToken(db *gorm.DB) string {
+	for attempt := 0; attempt < 50; attempt++ {
+		tok := randFrom(digitsOnly+lettersOnly, 32)
+		var count int64
+		if err := db.Model(&Redemption{}).Where("qr_token = ?", tok).Count(&count).Error; err != nil {
+			continue
+		}
+		if count == 0 {
+			return tok
+		}
+	}
+	return randFrom(digitsOnly+lettersOnly, 48)
+}
+
+// normalizeRedemptionQrToken 从扫到的二维码文本里取出兑换令牌：支持完整链接
+// （...#/r/<token>）与裸令牌两种写法。
+func normalizeRedemptionQrToken(raw string) string {
+	s := strings.TrimSpace(raw)
+	if i := strings.Index(s, "#/r/"); i >= 0 {
+		s = s[i+4:]
+	}
+	if i := strings.IndexAny(s, "?#"); i >= 0 {
+		s = s[:i]
+	}
+	return strings.Trim(strings.TrimSpace(s), "/")
+}
+
+// handleScanRedemption 管理端扫兑换二维码：按令牌认出兑换单并返回信息。
+// 只有 pending 的兑换单二维码有效；已发放 / 已驳回后二维码一律失效。
+func handleScanRedemption(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req struct {
+			Token string `json:"token"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			response.ErrorBadRequest(c, "请求参数无效")
+			return
+		}
+		tok := normalizeRedemptionQrToken(req.Token)
+		if tok == "" {
+			response.ErrorBadRequest(c, "请扫描兑换二维码或输入兑换码")
+			return
+		}
+		var r Redemption
+		if err := db.Where("qr_token = ?", tok).First(&r).Error; err != nil {
+			response.ErrorNotFound(c, "兑换二维码无效或已失效")
+			return
+		}
+		if r.Status != "pending" {
+			msg := "该兑换二维码已失效"
+			switch r.Status {
+			case "approved":
+				msg += "：已确认发放"
+			case "rejected":
+				msg += "：已驳回"
+			}
+			response.Error(c, 409, CodeRedemptionHandled, msg)
+			return
+		}
+		response.Success(c, redemptionView(&r))
+	}
+}
+
+// backfillRedemptionQrTokens 给升级前已存在、还没有兑换码的待处理兑换单补发令牌。
+// 幂等：只补 qr_token 为空的行；已处理（approved/rejected）的旧单不补，保持失效。
+func backfillRedemptionQrTokens(db *gorm.DB) error {
+	var rows []Redemption
+	if err := db.Where("status = ? AND (qr_token IS NULL OR qr_token = '')", "pending").Find(&rows).Error; err != nil {
+		return err
+	}
+	for i := range rows {
+		tok := newRedemptionToken(db)
+		if err := db.Model(&Redemption{}).Where("id = ? AND qr_token IS NULL", rows[i].ID).Update("qr_token", tok).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // redeemInTx 单事务扣减（设计 4.3）：锁单置通过→重查成员权益→校验→写流水→条件扣库存。
@@ -147,7 +228,8 @@ func handleApplyRedemption(db *gorm.DB) gin.HandlerFunc {
 			response.Error(c, 422, CodeStockNotEnough, "库存不足")
 			return
 		}
-		r := Redemption{MemberID: m.ID, MemberName: m.Name, MemberCode: m.Code, MemberBalance: balance, RewardID: rw.ID, RewardName: rw.Name, CostSnapshot: rw.Cost, Quantity: qty, TotalCost: total, Status: "pending", ApplicantRemark: strings.TrimSpace(req.Remark)}
+		qrTok := newRedemptionToken(db)
+		r := Redemption{MemberID: m.ID, MemberName: m.Name, MemberCode: m.Code, MemberBalance: balance, RewardID: rw.ID, RewardName: rw.Name, CostSnapshot: rw.Cost, Quantity: qty, TotalCost: total, Status: "pending", ApplicantRemark: strings.TrimSpace(req.Remark), QrToken: &qrTok}
 		needApproval := businessconfig.Bool(db, "approval_enabled")
 		pendingFirst := needApproval && businessconfig.String(db, "approval_timing") != "on_submit"
 		// 待审场景提交即冻结积分：余额立刻扣减，审核通过转正、驳回原额返还，

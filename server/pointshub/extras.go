@@ -2,6 +2,8 @@ package pointshub
 
 import (
 	"errors"
+	"net"
+	"strconv"
 	"strings"
 
 	"github.com/TechFunWay/fungo/core/businessconfig"
@@ -15,23 +17,35 @@ import (
 	"gorm.io/gorm"
 )
 
-// publicBaseURL 拼给二维码用的绝对地址：优先反代头，直连时用请求 Host。
-// 只有请求本身走网关前缀（/app/<应用>/api/...）时才带上前缀，
-// 直连端口访问时不能带，否则扫码地址会指向一个不存在的网关路径。
+// publicBaseURL 拼给二维码 / 复制链接用的绝对地址。
+//
+// 直连端口访问：用当前请求的协议与 Host（含端口）。
+// 飞牛网关访问：改用「当前 Host 的主机名 + 应用自己的监听端口」的原生直连地址，
+// 不带 /app/<应用> 的网关前缀。网关地址只在飞牛统一入口域里有效，扫码的人
+// 在别的网络或直接拿手机相机打不开；应用自己的 89xx 端口在局域网里一直是通的。
 func publicBaseURL(c *gin.Context) string {
-	scheme := "http"
-	if c.Request.TLS != nil || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https") {
-		scheme = "https"
-	}
 	host := strings.TrimSpace(c.GetHeader("X-Forwarded-Host"))
 	if host == "" {
 		host = c.Request.Host
 	}
-	prefix := strings.TrimSuffix(config.C.GatewayPrefix, "/")
-	if prefix != "" && !strings.HasPrefix(c.Request.URL.Path, prefix+"/") {
-		prefix = ""
+	if i := strings.Index(host, ","); i >= 0 {
+		host = strings.TrimSpace(host[:i])
 	}
-	return scheme + "://" + host + prefix
+	prefix := strings.TrimSuffix(config.C.GatewayPrefix, "/")
+	if prefix != "" && strings.HasPrefix(c.Request.URL.Path, prefix+"/") {
+		hostname := host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			hostname = h
+		} else if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+			hostname = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+		}
+		return "http://" + net.JoinHostPort(hostname, strconv.Itoa(config.C.Port))
+	}
+	scheme := "http"
+	if c.Request.TLS != nil || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https") {
+		scheme = "https"
+	}
+	return scheme + "://" + host
 }
 
 // handleMyCode 成员个人码：查询码 + 扫即识别链接。令牌本身不下发给其它成员。

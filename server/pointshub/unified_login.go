@@ -48,18 +48,15 @@ func handleUnifiedLogin(db *gorm.DB) gin.HandlerFunc {
 		// 1) 管理员：走底座账号体系，成功即为管理后台。
 		adminRes, adminErr := user.Login(db, account, req.Password, "", jwtSecretOf(db))
 		if adminErr == nil {
-			var u database.User
-			_ = db.Where("username = ?", user.NormalizeUsername(account)).First(&u).Error
-			// 底座里可能有本应用之外的普通账号：没有超管角色又没有管理员资料时，
-			// 不允许进后台，避免「能登录但每个接口都 403」的半残状态。
-			if u.ID == 0 || (u.Role != "admin" && !hasAdminProfile(db, u.ID)) {
-				if locked, minutes := noteFail(db, key); locked {
-					response.Error(c, 429, CodeMemberLocked, "失败次数过多，已锁定 "+itoa(minutes)+" 分钟")
-					return
-				}
-				response.Error(c, 401, CodeMemberBadCred, "该账号没有后台权限")
+			// 登录账号可能是账号、邮箱或手机号：用 FindUserByLogin 取回真正的用户行，
+			// 不能只按 username 查（邮箱登录会查不到 → 生成 uid=0 的无效令牌）。
+			u, uerr := database.FindUserByLogin(db, account)
+			if uerr != nil {
+				response.ErrorUnauthorized(c, "该账号没有后台权限")
 				return
 			}
+			// 普通用户（无后台权限）也允许先登录，前端按 /admin/overview 的结果跳到「等待管理员授权」页；
+			// 权限由超级管理员在「管理员权限」里勾选后即可使用后台。
 			clearFails(db, key)
 			role := "admin"
 			hours := adminSessionHours(db)
@@ -129,7 +126,7 @@ func adminDisplayName(db *gorm.DB, u *database.User) string {
 	if err := db.Where("user_id = ?", u.ID).First(&p).Error; err == nil && strings.TrimSpace(p.Name) != "" {
 		return p.Name
 	}
-	if u.Role == "admin" {
+	if isSuperAdminUser(u) {
 		return "超级管理员"
 	}
 	return u.Username
@@ -158,7 +155,7 @@ func ensureProfile(db *gorm.DB, u *database.User) AdminProfile {
 }
 
 func defaultAdminName(u *database.User) string {
-	if u.Role == "admin" {
+	if isSuperAdminUser(u) {
 		return "超级管理员"
 	}
 	return u.Username

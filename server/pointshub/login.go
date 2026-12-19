@@ -8,6 +8,7 @@ import (
 
 	"github.com/TechFunWay/fungo/core/auth"
 	"github.com/TechFunWay/fungo/core/businessconfig"
+	"github.com/TechFunWay/fungo/core/database"
 	"github.com/TechFunWay/fungo/core/response"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -154,6 +155,18 @@ func findPasswordLoginMember(db *gorm.DB, loginMode, cred string) (*Member, bool
 	if loginMode == "account_password" {
 		if err := db.Where("status = ? AND LOWER(account) = LOWER(?)", "active", cred).First(&m).Error; err == nil {
 			return &m, true
+		}
+		// 账号框同时接受邮箱与手机号：邮箱一定含 @，手机号只由数字组成，
+		// 与账号、编号不会混淆；顺序在账号之后，保持老用户输入习惯。
+		if strings.Contains(cred, "@") {
+			if err := db.Where("status = ? AND email = ?", "active", database.NormalizeEmail(cred)).First(&m).Error; err == nil {
+				return &m, true
+			}
+		}
+		if phone := database.NormalizePhone(cred); phone != "" {
+			if err := db.Where("status = ? AND phone = ?", "active", phone).First(&m).Error; err == nil {
+				return &m, true
+			}
 		}
 	}
 	if err := db.Where("code = ? AND status = ?", cred, "active").First(&m).Error; err == nil {

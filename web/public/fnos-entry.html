@@ -38,7 +38,11 @@
       <button id="cancel" class="gh" type="button">取消</button>
       <button id="ok" class="pri" type="button">确认登录</button>
     </div>
-    <div id="fallback" class="btns hide"><a class="btn" id="toLogin" href="#/a/login">去登录页</a></div>
+    <div id="claim" class="btns hide" style="flex-direction:column;gap:8px">
+      <p class="tiny" style="margin:0">将创建管理员账号：<b id="claimName"></b>（不设密码，之后用飞牛账号登录）</p>
+      <button id="claimOk" class="pri" type="button" style="width:100%">创建管理员并登录</button>
+    </div>
+    <div id="fallback" class="btns hide"><a class="btn" id="toLogin" href="#/login">去登录页</a></div>
   </main>
   <script>
   // 飞牛桌面「积分管家 飞牛登录」隐藏入口的落地页。
@@ -60,12 +64,21 @@
       if (showFallback) fallback.classList.remove('hide');
     }
     var identity = null;
+    var isAdmin = false;
     try {
       // 相对路径自动落在 /app/techfunway-points-hub/ 网关前缀下
       var r = await fetch('api/auth/fnos/identity', { method: 'POST', credentials: 'same-origin' });
       var d = await r.json();
       if (!r.ok || d.code !== 0) throw new Error((d && d.message) || '未获取到飞牛 NAS 账号');
       identity = d.data && d.data.fnos_username ? d.data.fnos_username : '';
+      isAdmin = !!(d.data && d.data.fnos_is_admin);
+      if (d.data && d.data.first_admin_required) {
+        // 空库首次使用：第一个账号必须是显式创建的超级管理员（用户名 + 密码），
+        // 不能靠飞牛身份悄悄开通；落到登录页的「创建超级管理员」表单。
+        status.textContent = '首次使用：请先创建超级管理员账号（用户名 + 密码），创建时会绑定当前飞牛账号。';
+        fallback.classList.remove('hide');
+        return;
+      }
     } catch (e) {
       fail(e.message || '未获取到飞牛 NAS 账号，请从飞牛桌面中的应用图标重新打开。', true);
       return;
@@ -75,7 +88,7 @@
     who.classList.remove('hide');
     btns.classList.remove('hide');
     document.getElementById('cancel').addEventListener('click', function () {
-      window.location.replace('./#/a/login');
+      window.location.replace('./#/login');
     });
     ok.addEventListener('click', async function () {
       ok.disabled = true;
@@ -84,6 +97,12 @@
       try {
         var r2 = await fetch('api/auth/fnos/login', { method: 'POST', credentials: 'same-origin' });
         var d2 = await r2.json().catch(function () { return {}; });
+        if (r2.ok && d2.code === 0 && d2.data && d2.data.first_admin_required) {
+          status.textContent = '首次使用：请先创建超级管理员账号（用户名 + 密码），创建时会绑定当前飞牛账号。';
+          btns.classList.add('hide');
+          fallback.classList.remove('hide');
+          return;
+        }
         if (r2.ok && d2.code === 0 && !(d2.data && d2.data.binding_required)) {
           // 网关域靠 HttpOnly Cookie 认证，但 SPA 路由守卫还要看本地有没有令牌，
           // 不写的话会立刻被弹回登录页（2026-12-14 实测）。
@@ -91,7 +110,43 @@
           window.location.replace('./#/a/overview');
           return;
         }
-        // 未绑定的飞牛账号：回到登录页，那里有「绑定已有管理员」表单（不自动建号）
+        // 未绑定：飞牛管理员可直接创建管理员账号（不设密码，走飞牛授权登录），
+        // 其他飞牛账号回登录页绑定一个已有管理员账号。
+        var data = (d2 && d2.data) || {};
+        if (isAdmin || data.fnos_is_admin) {
+          status.className = '';
+          status.textContent = '这个飞牛账号还没绑定应用账号。你是飞牛 NAS 管理员，可直接创建一个管理员账号并登录。';
+          btns.classList.add('hide');
+          var claimWrap = document.getElementById('claim');
+          var claimName = document.getElementById('claimName');
+          claimName.textContent = data.auto_username || identity || '';
+          claimWrap.classList.remove('hide');
+          document.getElementById('claimOk').addEventListener('click', async function () {
+            var btn = document.getElementById('claimOk');
+            btn.disabled = true;
+            status.className = '';
+            status.textContent = '正在创建管理员账号…';
+            try {
+              var r3 = await fetch('api/auth/fnos/bind', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: 'register', username: claimName.textContent, password: '' }),
+              });
+              var d3 = await r3.json().catch(function () { return {}; });
+              if (r3.ok && d3.code === 0 && d3.data && d3.data.token) {
+                localStorage.setItem('ph.admin.token', d3.data.token);
+                window.location.replace('./#/a/overview');
+                return;
+              }
+              status.className = 'err';
+              status.textContent = (d3 && d3.message) || '创建失败，请回到登录页用应用账号登录。';
+            } catch (e) {
+              status.className = 'err';
+              status.textContent = '创建失败，请稍后重试。';
+            } finally { btn.disabled = false; }
+          });
+          return;
+        }
         status.className = 'err';
         status.textContent = '这个飞牛账号还没绑定管理员账号。';
         hint.classList.remove('hide');

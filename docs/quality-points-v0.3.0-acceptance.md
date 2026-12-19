@@ -97,4 +97,10 @@
 
 ## 发版记录
 
-- 待发版后补：GitHub/Gitee branch/tag、GitHub Release 附件清单、Docker Hub tag 与回拉验证、门户站提交。
+- **Gitea 开发库**：发版提交 `78b88dd`，annotated tag `v0.3.0`，已推送 `origin/main` 与 `origin/v0.3.0`。
+- **GitHub 发版库**：发版提交 `f75398e`、annotated tag `v0.3.0`，已推送；发版前 `scan-public.py` 退出 0（4 项软命中均为测试/文档既有占位，人工确认）。
+- **GitHub Release**：https://github.com/TechFunWay/points-hub/releases/tag/v0.3.0（标题「积分管家 v0.3.0」，非草稿）；10 个附件全部 uploaded 且大小与本地一致：5 个平台包、2 枚 fpk、Docker OCI 归档、`docker-compose.v0.3.0.yml`、`docker-compose.latest.yml`。
+- **Gitee**：从 GitHub 本地仓库经 SSH 推 `main` 与 tag `v0.3.0`（同一 commit SHA f75398e），已建文本发行版（id 1466315，name「积分管家 v0.3.0」，10 个 GitHub 下载链接，无上传安装包附件；仅 Gitee 自动源码 zip/tar.gz）。
+- **Docker Hub**：`techfunways/points-hub:v0.3.0` 与 `:latest` 推送成功，manifest digest `sha256:d8e467a4ecec79bbaadd543f7ce838a02dd69e2ed916738b3f1133c976a0b384`，amd64+arm64 均在；本地删除两 tag 后从 Hub `docker pull v0.3.0` 重新拉回，起容器 `/api/version` 为 0.3.0 / buildTime 2026-12-17T12:33:59 / gitCommit 2497a80，首页 200。
+- **门户站**：techfunway-web 提交 `bf242bf` 已推送（版本徽章 v0.3.0、更新日志、快速开始文件名/镜像 tag/compose、8 张 v0.3.0 新截图与类别文案）。
+- **父仓库**：REQ-QP-20261217-027、应用档案与 INDEX 更新（随后提交）。

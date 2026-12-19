@@ -38,6 +38,8 @@ function openEdit(u) {
   editing.value = u;
   form.value = { username: u.username, name: u.name, password: '', perms: [...(u.perms || [])] };
 }
+function roleShort(u) { return u.role === 'super' ? '超管' : (u.role === 'user' ? '普通用户' : '管理员'); }
+function roleLong(u) { return u.role === 'super' ? '超级管理员' : (u.role === 'user' ? '普通用户' : '管理员'); }
 function togglePerm(k) {
   const i = form.value.perms.indexOf(k);
   if (i >= 0) form.value.perms.splice(i, 1); else form.value.perms.push(k);
@@ -93,6 +95,7 @@ const cols = computed(() => [
   { key: 'account', label: '账号', role: 'title' },
   { key: 'name', label: '姓名', mobile: 'hide' },
   { key: 'role', label: '角色' },
+  { key: 'fnos_bound', label: '飞牛绑定' },
   { key: 'perms', label: '权限', mobile: 'hide', width: '320px' },
   { key: 'status', label: '状态', role: 'status' },
   { key: 'last_login_at', label: '最后登录' },
@@ -105,7 +108,7 @@ const cols = computed(() => [
     <div class="pane" style="padding:16px 18px;display:flex;gap:10px;align-items:flex-start">
       <Icon name="shield" style="color:var(--b600)" />
       <div style="flex:1;font-size:calc(11.5px * var(--font-scale, 1));color:var(--ink2);line-height:1.8">
-        <b style="color:var(--ink)">超管只有一个，全权限不可削减、不可删除。</b>管理员由超管创建并按需勾选权限；普通用户没有后台账号，只能按业务配置的登录方式进用户端。
+        <b style="color:var(--ink)">超管只有一个，全权限不可削减、不可删除。</b>飞牛授权新建的账号默认是普通用户（没有后台权限）；超级管理员在下方点「权限」勾选后即成为管理员。
       </div>
       <button v-if="isSuper" class="btn pri sm" @click="openCreate">＋ 新增管理员</button>
     </div>
@@ -114,15 +117,16 @@ const cols = computed(() => [
       <div class="pane-h"><h3>后台账号</h3><span class="kbadge">共 {{ rows.length }} 个</span></div>
       <DataList :columns="cols" :rows="rows" row-key="id" :loading="loading" empty-text="暂无管理员">
         <template #cell-account="{ row: u }">
-          <span class="who"><span class="ua">{{ u.name[0] }}</span><span><b>{{ u.username }}</b><span>{{ u.role === 'super' ? '超管' : '管理员' }}</span></span></span>
+          <span class="who"><span class="ua">{{ u.name[0] }}</span><span><b>{{ u.username }}</b><span>{{ roleShort(u) }}</span></span></span>
         </template>
         <template #mobile-title="{ row: u }">
           <span class="ua">{{ u.name[0] }}</span>
-          <span class="dl-id"><b>{{ u.name }}</b><span>{{ u.username }} · {{ u.role === 'super' ? '超级管理员' : '管理员' }}</span></span>
+          <span class="dl-id"><b>{{ u.name }}</b><span>{{ u.username }} · {{ roleLong(u) }}</span></span>
         </template>
         <template #cell-name="{ row: u }">{{ u.name }}</template>
-        <template #cell-role="{ row: u }"><span class="pill" :class="u.role === 'super' ? 'wait' : 'ok'">{{ u.role === 'super' ? '超管' : '管理员' }}</span></template>
-        <template #cell-perms="{ row: u }"><span class="kbadge" style="line-height:1.7">{{ (u.perms || []).map(permName).join(' · ') }}</span></template>
+        <template #cell-role="{ row: u }"><span class="pill" :class="u.role === 'super' ? 'wait' : (u.role === 'user' ? 'no' : 'ok')">{{ roleShort(u) }}</span></template>
+        <template #cell-fnos_bound="{ row: u }"><span class="pill" :class="u.fnos_bound ? 'ok' : 'no'">{{ u.fnos_bound ? '已绑定' : '未绑定' }}</span></template>
+        <template #cell-perms="{ row: u }"><span class="kbadge" style="line-height:1.7">{{ (u.perms || []).length ? (u.perms || []).map(permName).join(' · ') : '未授予后台权限' }}</span></template>
         <template #cell-status="{ row: u }"><span class="pill" :class="u.status === 'active' ? 'ok' : 'no'">{{ u.status === 'active' ? '正常' : '已停用' }}</span></template>
         <template #cell-last_login_at="{ row: u, mobile }"><span class="kbadge">{{ mobile ? fmtShort(u.last_login_at) : fmt(u.last_login_at) }}</span></template>
         <template #cell-actions="{ row: u }">

@@ -143,10 +143,11 @@ html[data-mode=dark] .sumrow{background:var(--card2)}
 /* ============ 成员端：手机底部导航 / PC 左侧栏 ============ */
 .mlayout{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;position:relative}
 .mside{display:none}
-.mtab{display:flex;position:sticky;bottom:0;border-top:1px solid var(--line);background:var(--card);background:color-mix(in srgb,var(--card) 90%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding:6px 10px calc(6px + env(safe-area-inset-bottom,10px));margin-top:auto;z-index:20}
-.mtab-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 0 5px;color:var(--muted);font-size:calc(10px * var(--font-scale, 1));font-weight:600;border-radius:12px}
-.mtab-item.on{color:var(--b600);background:var(--b50)}
-html[data-mode=dark] .mtab-item.on{background:var(--card2)}
+.mtab{display:flex;position:sticky;bottom:0;border-top:1px solid var(--line);background:var(--card);padding:6px 8px calc(6px + env(safe-area-inset-bottom,10px));margin-top:auto;z-index:20;box-shadow:0 -6px 20px rgba(15,23,42,.10)}
+.mtab-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:44px;padding:5px 0 4px;color:var(--ink2);font-size:calc(10.5px * var(--font-scale, 1));font-weight:700;border-radius:12px}
+.mtab-item .ic{width:22px;height:22px}
+.mtab-item.on{color:#fff;background:linear-gradient(135deg,var(--hero1),var(--hero2));box-shadow:0 4px 12px rgba(15,23,42,.18)}
+.mtab-item.on .ic{stroke-width:2.4}
 .mside-logo{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,var(--hero1),var(--b600) 55%,var(--hero3));display:flex;align-items:center;justify-content:center}
 .mside-logo .ic{width:17px;height:17px;color:#fff}
 .mside-av{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,var(--b600),var(--hero3));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0}
@@ -315,6 +316,11 @@ html[data-mode=dark] .mood-line{background:var(--card2);color:var(--b500);border
 /* 飞牛一键登录与账密登录之间的分隔：一条细线 + 中间一个「或」，不抢主按钮的视觉重量 */
 .fnos-split{display:flex;align-items:center;gap:8px;margin:12px 0 8px;color:var(--muted);font-size:calc(10px * var(--font-scale, 1));line-height:1}
 .fnos-split::before,.fnos-split::after{content:"";flex:1;height:1px;background:var(--line)}
+/* 飞牛未绑定时的说明：小字、留出行距，不抢表单本身的注意力 */
+.fnos-tip{margin:4px 0 0;font-size:calc(10.5px * var(--font-scale, 1));line-height:1.55;color:var(--muted)}
+/* 注册入口：没有应用账号时的显式出口，样式压成一行小字，不抢主按钮 */
+.fnos-register{margin:6px 0 10px;text-align:center;font-size:calc(10.5px * var(--font-scale, 1));color:var(--muted)}
+.fnos-register button{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--b600);cursor:pointer}
 .login-card .btn svg{width:15px;height:15px;vertical-align:-2px;margin-right:4px}
 .login-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:0 3px}
 .login-tool-btn{font-size:calc(11px * var(--font-scale, 1));color:var(--muted);font-weight:600}
@@ -469,4 +475,10 @@ html[data-mode=dark] .mood-line{background:var(--card);color:var(--ink2);border-
   .login-card{padding:15px 14px 13px}
   .login-card .fld input{height:40px}
   .captcha-img{height:45px}
+}
+
+/* PC 端所有 .mask 弹窗居中（手机端仍为底部抽屉）；margin:auto 让超高内容从顶部开始可滚。 */
+@media (min-width:768px){
+  .mask{align-items:center;padding:20px;overflow-y:auto}
+  .sheet{margin:auto;border-radius:24px;box-shadow:0 24px 60px -20px rgba(15,23,42,.35)}
 }
