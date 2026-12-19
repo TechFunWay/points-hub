@@ -19,10 +19,18 @@ func balanceOf(db *gorm.DB, memberID uint) int {
 }
 
 func memberView(m *Member, balance int) gin.H {
+	var email, phone interface{}
+	if m.Email != nil {
+		email = *m.Email
+	}
+	if m.Phone != nil {
+		phone = *m.Phone
+	}
 	return gin.H{
 		"id": m.ID, "code": m.Code, "account": m.Account, "name": m.Name, "group_name": m.GroupName,
 		"status": m.Status, "balance": balance, "created_at": m.CreatedAt,
 		"has_password": m.PasswordHash != "",
+		"email":        email, "phone": phone, "has_fn_os": m.FnOSUserID != nil,
 	}
 }
 
@@ -80,7 +88,11 @@ func handlePublicTemplate(db *gorm.DB) gin.HandlerFunc {
 			loginMode = "account_password"
 		}
 		response.Success(c, gin.H{
-			"site_name":               sysGet(db, sysKeySiteName, "积分管家"),
+			"site_name": sysGet(db, sysKeySiteName, "积分管家"),
+			// 外观系统默认值：登录页与未登录页面也按这套值渲染，登录后再叠加个人偏好。
+			"display_mode":            systemDisplayMode(db),
+			"font_scale":              systemFontScale(db),
+			"brand_color":             systemBrandColor(db),
 			"member_login_mode":       loginMode,
 			"credential_mode":         mode,
 			"credential_length":       businessconfig.Int(db, "credential_length"),
@@ -88,6 +100,8 @@ func handlePublicTemplate(db *gorm.DB) gin.HandlerFunc {
 			"terms":                   terms,
 			"remember_enabled":        businessconfig.Bool(db, "allow_remember_credential"),
 			"login_captcha_required":  loginCaptchaRequired(db),
+			// 二维码 / 复制链接的统一基址：网关请求下是应用原生 IP:端口（不带网关前缀），直连就是当前地址。
+			"public_base_url": publicBaseURL(c),
 		})
 	}
 }

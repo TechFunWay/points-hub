@@ -5,18 +5,26 @@ import "time"
 // Member 成员（员工/会员/学生，由模板决定称谓）。编号、查询码、个人令牌三凭证齐发：
 // 查询码与个人码在新增/导入时一律生成（管理员扫码录分始终可用），密码哈希仅账号密码模式设置。
 type Member struct {
-	ID            uint      `gorm:"primarykey" json:"id"`
-	Code          string    `gorm:"size:64;uniqueIndex;not null" json:"code"`
-	Account       string    `gorm:"size:64;index" json:"account"`
-	Name          string    `gorm:"size:64;not null" json:"name"`
-	GroupName     string    `gorm:"size:128;index" json:"group_name"`
-	Status        string    `gorm:"size:16;index;not null;default:active" json:"status"`
-	Credential    string    `gorm:"size:64;uniqueIndex;not null" json:"-"`
-	PersonalToken string    `gorm:"size:64;uniqueIndex;not null" json:"-"`
-	PasswordHash  string    `gorm:"size:255" json:"-"`
-	ExtraJSON     string    `gorm:"type:text" json:"extra_json,omitempty"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID            uint   `gorm:"primarykey" json:"id"`
+	Code          string `gorm:"size:64;uniqueIndex;not null" json:"code"`
+	Account       string `gorm:"size:64;index" json:"account"`
+	Name          string `gorm:"size:64;not null" json:"name"`
+	GroupName     string `gorm:"size:128;index" json:"group_name"`
+	Status        string `gorm:"size:16;index;not null;default:active" json:"status"`
+	Credential    string `gorm:"size:64;uniqueIndex;not null" json:"-"`
+	PersonalToken string `gorm:"size:64;uniqueIndex;not null" json:"-"`
+	PasswordHash  string `gorm:"size:255" json:"-"`
+	// Email / Phone 是可选登录名（与账号、编号一起参与登录匹配）：管理员在成员管理里
+	// 填写，成员也可以自己在「我的 → 账号设置」里补。用指针是为了没填时落 NULL，
+	// 唯一索引允许多个 NULL。
+	Email *string `gorm:"size:128;uniqueIndex" json:"email,omitempty"`
+	Phone *string `gorm:"size:32;uniqueIndex" json:"phone,omitempty"`
+	// FnOSUserID 是飞牛网关注入的 NAS 本地 UID：有它就能用飞牛授权登录进成员端，
+	// 没有密码也能进（纯飞牛成员）。
+	FnOSUserID *uint     `gorm:"uniqueIndex" json:"-"`
+	ExtraJSON  string    `gorm:"type:text" json:"extra_json,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 func (Member) TableName() string { return "pointshub_members" }
@@ -95,8 +103,11 @@ type Redemption struct {
 	DecidedAt       *time.Time `json:"decided_at"`
 	FulfilledAt     *time.Time `json:"fulfilled_at"`
 	DecisionRemark  string     `gorm:"size:255" json:"decision_remark"`
-	CreatedAt       time.Time  `gorm:"index:idx_redemption_member_created,priority:2" json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	// QrToken 是兑换凭证二维码的一次性令牌：成员兑换提交成功后生成，管理端扫码
+	// 核销（确认发放或驳回）后，状态不再是 pending，这张二维码即失效。
+	QrToken   *string   `gorm:"size:64;uniqueIndex" json:"qr_token,omitempty"`
+	CreatedAt time.Time `gorm:"index:idx_redemption_member_created,priority:2" json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 func (Redemption) TableName() string { return "pointshub_redemptions" }
@@ -110,3 +121,17 @@ type CredentialAttempt struct {
 }
 
 func (CredentialAttempt) TableName() string { return "pointshub_cred_attempts" }
+
+// UserPref 账号级外观偏好：scope=admin 时 principal_id 是底座 user.id，scope=member 时是成员 id。
+// 三个字段留空表示「继承系统配置」；没有行也等价于全部继承。系统默认值在 system_configs（user_id=0）。
+type UserPref struct {
+	ID          uint      `gorm:"primaryKey" json:"-"`
+	Scope       string    `gorm:"size:16;not null;uniqueIndex:idx_pointshub_user_pref_principal,priority:1" json:"-"`
+	PrincipalID uint      `gorm:"not null;uniqueIndex:idx_pointshub_user_pref_principal,priority:2" json:"-"`
+	DisplayMode string    `gorm:"size:16;not null;default:''" json:"display_mode"`
+	BrandColor  string    `gorm:"size:16;not null;default:''" json:"brand_color"`
+	FontScale   string    `gorm:"size:8;not null;default:''" json:"font_scale"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+func (UserPref) TableName() string { return "pointshub_user_prefs" }

@@ -9,13 +9,14 @@ import DataList from '../../components/DataList.vue';
 import { printCard } from '../../print.js';
 import { terms } from '../../terms.js';
 import { siteName } from '../../site.js';
+import { appPublicBase } from '../../appBase.js';
 
 const rows = ref([]);
 const kw = ref('');
 const neg = ref(false);
 const showAdd = ref(false);
 const moreOpen = ref(false);
-const add = ref({ code: '', account: '', name: '', group_name: '', password: '' });
+const add = ref({ code: '', account: '', email: '', phone: '', name: '', group_name: '', password: '' });
 const edit = ref(null);
 const savingEdit = ref(false);
 const busy = ref(false);
@@ -81,7 +82,7 @@ const credCodeEl = ref(null);
 const credUrlEl = ref(null);
 const qrUrlEl = ref(null);
 const entryUrlEl = ref(null);
-function personalUrl(token) { return window.location.origin + window.location.pathname + '#/s/' + token; }
+function personalUrl(token) { return appPublicBase() + '/#/s/' + token; }
 // 复制失败时自动选中对应文本节点，移动端长按即可复制。
 async function copyText(text, label, node) {
   if (await copyToClipboard(text)) { toast(label + '已复制'); return; }
@@ -94,7 +95,7 @@ async function addOne() {
   try {
     const d = await call('/pointshub/admin/members', { method: 'POST', body: add.value, admin: true });
     cred.value = { title: terms.value.member + '已创建', name: d.name, code: d.code, credential: d.credential, url: d.personal_token ? personalUrl(d.personal_token) : '', note: '请把查询码与个人码交给本人保管。' };
-    add.value = { code: '', account: '', name: '', group_name: '', password: '' };
+    add.value = { code: '', account: '', email: '', phone: '', name: '', group_name: '', password: '' };
     showAdd.value = false;
     load();
   } catch (e) { /* toast 已提示 */ } finally { busy.value = false; }
@@ -118,14 +119,14 @@ async function openLedger(m) {
   const d = await call('/pointshub/admin/members/' + m.id + '/ledger?size=50', { admin: true });
   ledger.value = d.items || [];
 }
-function openEdit(m) { edit.value = { id: m.id, code: m.code || '', account: m.account || '', name: m.name || '', group_name: m.group_name || '', password: '' }; }
+function openEdit(m) { edit.value = { id: m.id, code: m.code || '', account: m.account || '', email: m.email || '', phone: m.phone || '', name: m.name || '', group_name: m.group_name || '', password: '' }; }
 async function saveEdit() {
   if (!edit.value) return;
   if (!edit.value.code.trim() || !edit.value.name.trim()) return toast('编号与姓名不能为空');
   if (edit.value.password && edit.value.password.length < 8) return toast('密码至少 8 位');
   savingEdit.value = true;
   try {
-    const body = { code: edit.value.code.trim(), account: edit.value.account.trim(), name: edit.value.name.trim(), group_name: edit.value.group_name.trim() };
+    const body = { code: edit.value.code.trim(), account: edit.value.account.trim(), email: edit.value.email.trim(), phone: edit.value.phone.trim(), name: edit.value.name.trim(), group_name: edit.value.group_name.trim() };
     if (edit.value.password) body.password = edit.value.password;
     await call('/pointshub/admin/members/' + edit.value.id, { method: 'PATCH', body, admin: true });
     toast('已保存'); edit.value = null; load();
@@ -290,6 +291,8 @@ function downloadTemplate() {
         <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 14px">查询码与个人码自动生成；账号/工号密码登录请同时设置账号与密码</div>
         <div class="fld"><label>编号（工号）</label><input v-model="add.code" placeholder="如 A001" /></div>
         <div class="fld"><label>账号（账号密码登录用，可留空）</label><input v-model="add.account" placeholder="如 zhangsan；留空时可用编号登录" autocomplete="off" /></div>
+        <div class="fld"><label>邮箱（可选，登录名）</label><input v-model="add.email" placeholder="如 zhangsan@example.com" autocomplete="off" /></div>
+        <div class="fld"><label>手机号（可选，登录名）</label><input v-model="add.phone" placeholder="如 13800138000" autocomplete="off" /></div>
         <div class="fld"><label>密码（可选，至少 8 位，账号/工号密码登录用）</label><input v-model="add.password" type="password" placeholder="留空可稍后设置" autocomplete="new-password" /></div>
         <div class="fld"><label>姓名</label><input v-model="add.name" /></div>
         <div class="fld"><label>{{ terms.group }}</label><input v-model="add.group_name" /></div>
@@ -304,6 +307,8 @@ function downloadTemplate() {
         <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 14px">{{ edit.name }} · {{ edit.code }}</div>
         <div class="fld"><label>编号（工号）</label><input v-model="edit.code" /></div>
         <div class="fld"><label>账号（账号密码登录用，可留空）</label><input v-model="edit.account" placeholder="如 zhangsan；留空时用编号登录" autocomplete="off" /></div>
+        <div class="fld"><label>邮箱（可选，登录名）</label><input v-model="edit.email" placeholder="如 zhangsan@example.com" autocomplete="off" /></div>
+        <div class="fld"><label>手机号（可选，登录名）</label><input v-model="edit.phone" placeholder="如 13800138000" autocomplete="off" /></div>
         <div class="fld"><label>姓名</label><input v-model="edit.name" /></div>
         <div class="fld"><label>{{ terms.group }}</label><input v-model="edit.group_name" /></div>
         <div class="fld"><label>新密码（留空不修改，至少 8 位）</label><input v-model="edit.password" type="password" placeholder="留空则保持原密码" autocomplete="new-password" /></div>

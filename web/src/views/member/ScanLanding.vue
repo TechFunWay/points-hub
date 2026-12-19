@@ -81,7 +81,7 @@ onMounted(async () => {
       <div v-if="state === 'fail'" style="margin-top:20px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
         <template v-if="isAdminScan">
           <router-link class="btn pri sm" to="/a/points">去积分录入</router-link>
-          <router-link class="btn gh sm" to="/a/login">管理员登录</router-link>
+          <router-link class="btn gh sm" to="/login">管理员登录</router-link>
         </template>
         <template v-else>
           <router-link class="btn pri sm" to="/q">手动输入查询码</router-link>

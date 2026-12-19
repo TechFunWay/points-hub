@@ -204,7 +204,7 @@ export function buildSeed() {
     customTemplates: [],
     settings: { auto_backup: true, backup_interval_hours: 24, backup_dir: 'data/backups' },
     systemConfigs: {
-      site_name: '积分管家', admin_session_hours: 12, admin_password_min_length: 10, log_level: 'info',
+      site_name: '积分管家', admin_session_hours: 12, admin_password_min_length: 6, log_level: 'info',
       lang_preset: 'general', terms: structuredClone(TERMS),
     },
     seq: { member: members.length + 1, ledger: lid, reward: 9, redemption: 9, user: 4 },

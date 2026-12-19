@@ -3,7 +3,9 @@ import { ref, computed, onMounted } from 'vue';
 import MemberLayout from './MemberLayout.vue';
 import { call } from '../../api.js';
 import Icon from '../../components/Icon.vue';
+import QrCode from '../../components/QrCode.vue';
 import { info } from './store.js';
+import { appPublicBase } from '../../appBase.js';
 
 const rows = ref([]);
 const loading = ref(true);
@@ -16,6 +18,11 @@ const counts = computed(() => {
   return c;
 });
 const shown = computed(() => (tab.value === 'all' ? rows.value : rows.value.filter((r) => r.status === tab.value)));
+// 兑换二维码：成员提交成功后生成，展示给管理员扫码确认；确认或驳回后即失效。
+const qrOpen = ref(null);
+function qrPayload(r) {
+  return appPublicBase() + '/#/r/' + (r.qr_token || '');
+}
 
 onMounted(async () => {
   try {
@@ -75,8 +82,21 @@ function fmt(t) { return new Date(t).toLocaleString('zh-CN', { hour12: false, mo
           <div v-if="r.status === 'approved'" class="rdnote ok">
             发放人：{{ r.decided_by_name || '管理员' }} · {{ fmt(r.decided_at) }}
           </div>
+          <div v-if="r.status === 'pending' && r.qr_token" style="margin-top:10px">
+            <button class="btn pri sm" type="button" @click="qrOpen = r">出示兑换二维码</button>
+          </div>
         </div>
       </template>
+    </div>
+    <div v-if="qrOpen" class="mask" @click.self="qrOpen = null">
+      <div class="sheet" style="max-width:360px;text-align:center">
+        <div class="grab" />
+        <h3 style="font-weight:800">兑换二维码</h3>
+        <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 10px">单号 #{{ qrOpen.id }} · {{ qrOpen.reward_name }} ×{{ qrOpen.quantity }}</div>
+        <div style="display:flex;justify-content:center"><QrCode :value="qrPayload(qrOpen)" :size="220" /></div>
+        <p style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:10px 0 0">请向管理员出示此码。管理员扫码确认发放或驳回后，这个二维码立即失效。</p>
+        <button class="btn gh block" style="margin-top:12px" type="button" @click="qrOpen = null">关闭</button>
+      </div>
     </div>
     <div style="height:16px"></div>
   </MemberLayout>

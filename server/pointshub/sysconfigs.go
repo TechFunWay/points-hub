@@ -19,13 +19,18 @@ import (
 // 系统配置：只管系统本身（站点、语言包、安全、运维），业务规则在 business_configs。
 // 一条配置一行，落 system_configs（user_id=0），与底座 sysconfig 共用一张表但 key 不重叠。
 const (
-	sysKeySiteName     = "site_name"
-	sysKeySessionHour  = "admin_session_hours"
-	sysKeyPwdMinLen    = "admin_password_min_length"
-	sysKeyLogLevel     = "log_level"
-	sysKeyLangPreset   = "lang_preset"
-	sysKeyTerms        = "terms"
-	sysKeyLoginCaptcha = "login_captcha_required"
+	sysKeySiteName      = "site_name"
+	sysKeySessionHour   = "admin_session_hours"
+	sysKeyPwdMinLen     = "admin_password_min_length"
+	sysKeyLogLevel      = "log_level"
+	sysKeyLangPreset    = "lang_preset"
+	sysKeyTerms         = "terms"
+	sysKeyLoginCaptcha  = "login_captcha_required"
+	sysKeyAllowRegister = "allow_register"
+	// 外观默认值：用户没有设置个人偏好（或某一项留空）时使用这三项。
+	sysKeyDisplayMode = "display_mode"
+	sysKeyFontScale   = "font_scale"
+	sysKeyBrandColor  = "brand_color"
 )
 
 var defaultTerms = map[string]string{
@@ -103,13 +108,17 @@ func systemConfigView(db *gorm.DB) gin.H {
 		}
 	}
 	return gin.H{
-		sysKeySiteName:     sysGet(db, sysKeySiteName, "积分管家"),
-		sysKeySessionHour:  sysInt(db, sysKeySessionHour, 12),
-		sysKeyPwdMinLen:    sysInt(db, sysKeyPwdMinLen, 10),
-		sysKeyLogLevel:     sysGet(db, sysKeyLogLevel, "info"),
-		sysKeyLangPreset:   sysGet(db, sysKeyLangPreset, "general"),
-		sysKeyLoginCaptcha: loginCaptchaRequired(db),
-		sysKeyTerms:        terms,
+		sysKeySiteName:      sysGet(db, sysKeySiteName, "积分管家"),
+		sysKeySessionHour:   sysInt(db, sysKeySessionHour, 12),
+		sysKeyPwdMinLen:     sysInt(db, sysKeyPwdMinLen, 6),
+		sysKeyLogLevel:      sysGet(db, sysKeyLogLevel, "info"),
+		sysKeyLangPreset:    sysGet(db, sysKeyLangPreset, "general"),
+		sysKeyLoginCaptcha:  loginCaptchaRequired(db),
+		sysKeyAllowRegister: sysBool(db, sysKeyAllowRegister, false),
+		sysKeyTerms:         terms,
+		sysKeyDisplayMode:   systemDisplayMode(db),
+		sysKeyFontScale:     systemFontScale(db),
+		sysKeyBrandColor:    systemBrandColor(db),
 		// 运维/关于分组只读展示：真实运行参数，避免页面上写死一份假数据。
 		"data_dir": config.C.DataDir,
 		"port":     config.C.Port,
@@ -161,8 +170,8 @@ func handleSystemConfigsUpdate(db *gorm.DB) gin.HandlerFunc {
 				pending = append(pending, pair{item.Key, itoa(n)})
 			case sysKeyPwdMinLen:
 				n := readInt(item.Value)
-				if n < 8 || n > 32 {
-					response.ErrorBadRequest(c, "管理员密码最小长度需在 8-32 之间")
+				if n < 6 || n > 32 {
+					response.ErrorBadRequest(c, "管理员密码最小长度需在 6-32 之间")
 					return
 				}
 				pending = append(pending, pair{item.Key, itoa(n)})
@@ -180,6 +189,13 @@ func handleSystemConfigsUpdate(db *gorm.DB) gin.HandlerFunc {
 				var s string
 				_ = json.Unmarshal(item.Value, &s)
 				pending = append(pending, pair{item.Key, strings.TrimSpace(s)})
+			case sysKeyAllowRegister:
+				b, ok := readBool(item.Value)
+				if !ok {
+					response.ErrorBadRequest(c, "是否允许注册开关只能填「允许」或「不允许」")
+					return
+				}
+				pending = append(pending, pair{item.Key, strconv.FormatBool(b)})
 			case sysKeyLoginCaptcha:
 				b, ok := readBool(item.Value)
 				if !ok {
@@ -197,6 +213,27 @@ func handleSystemConfigsUpdate(db *gorm.DB) gin.HandlerFunc {
 				b, _ := json.Marshal(terms)
 				pending = append(pending, pair{item.Key, string(b)})
 				termsToSync = terms
+			case sysKeyDisplayMode:
+				var s string
+				if json.Unmarshal(item.Value, &s) != nil || normalizeDisplayMode(s) == "" {
+					response.ErrorBadRequest(c, "系统默认显示模式只能是跟随系统、亮色或暗色")
+					return
+				}
+				pending = append(pending, pair{item.Key, normalizeDisplayMode(s)})
+			case sysKeyFontScale:
+				var s string
+				if json.Unmarshal(item.Value, &s) != nil || normalizeFontScale(s) == "" {
+					response.ErrorBadRequest(c, "系统默认界面字号只能是标准、较大或大")
+					return
+				}
+				pending = append(pending, pair{item.Key, normalizeFontScale(s)})
+			case sysKeyBrandColor:
+				var s string
+				if json.Unmarshal(item.Value, &s) != nil || normalizeBrandColor(s) == "" {
+					response.ErrorBadRequest(c, "系统默认品牌主题色不合法")
+					return
+				}
+				pending = append(pending, pair{item.Key, normalizeBrandColor(s)})
 			default:
 				response.ErrorBadRequest(c, "未知系统配置项："+item.Key)
 				return

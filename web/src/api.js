@@ -39,7 +39,7 @@ function saveBlob(blob, filename) {
 function settle(status, data, { admin, member, quiet }) {
   if (status === 401) {
     if (member) { setMemberToken(''); router.push('/login'); }
-    else if (admin) { setAdminToken(''); router.push('/a/login'); }
+    else if (admin) { setAdminToken(''); router.push('/login'); }
     const msg = (data && data.message) || '请先登录';
     if (!quiet) toast(msg);
     throw new Error(msg);
@@ -72,6 +72,11 @@ async function request(path, { method = 'GET', body, admin = false, member = fal
 export async function call(path, opts = {}) {
   const r = await request(path, opts);
   return settle(r.status, r.data, opts);
+}
+
+// peek 只返回原始状态与响应体，不做 401 跳转与 toast：供主题解析等后台读取场景使用。
+export async function peek(path, opts = {}) {
+  return request(path, opts);
 }
 
 // 支持作者「已支持」匿名计数：管理端与成员端各走自己的已登录路由

@@ -3,7 +3,7 @@ import { onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../../components/Icon.vue';
 import { call, setMemberToken, serverLogout } from '../../api.js';
-import { getMode, setMode } from '../../theme.js';
+import { currentMode, setMode } from '../../theme.js';
 import { info, memberMe, loadMemberMe } from './store.js';
 import { siteName, applySiteName } from '../../site.js';
 
@@ -41,7 +41,7 @@ async function logout() {
         <router-link v-for="n in navs" :key="n.p" :to="n.p" class="mside-item" :class="{ on: route.path === n.p }"><Icon :name="n.i" /><span>{{ n.n }}</span></router-link>
       </nav>
       <div class="mside-foot">
-        <button class="mside-btn" @click="setMode(getMode() === 'dark' ? 'light' : 'dark')"><Icon :name="getMode() === 'dark' ? 'sun' : 'moon'" /><span>{{ getMode() === 'dark' ? '亮色' : '暗色' }}</span></button>
+        <button class="mside-btn" @click="setMode(currentMode() === 'dark' ? 'light' : 'dark')"><Icon :name="currentMode() === 'dark' ? 'sun' : 'moon'" /><span>{{ currentMode() === 'dark' ? '亮色' : '暗色' }}</span></button>
         <button class="mside-btn" @click="logout"><Icon name="logout" /><span>退出</span></button>
       </div>
     </aside>

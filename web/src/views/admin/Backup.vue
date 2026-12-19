@@ -16,13 +16,67 @@ const saving = ref(false);
 const MODES = [['daily', '每天一次'], ['every_days', '每隔几天'], ['weekly', '每周'], ['monthly', '每月'], ['every_hours', '每隔几小时']];
 const WEEKDAYS = [[1, '周一'], [2, '周二'], [3, '周三'], [4, '周四'], [5, '周五'], [6, '周六'], [7, '周日']];
 const sched = ref({ enabled: true, mode: 'daily', time: '03:00', weekday: 1, day: 1, interval_days: 1, interval_hours: 24, keep_count: 7, anchor: '', next_run_at: '' });
+// 备份目录：默认目录 + 部署形态对应的候选；飞牛只允许从授权目录 / 共享目录里选。
+const CUSTOM_DIR = '__custom__';
+const dirInfo = ref({ dir: '', default_dir: '', is_custom: false, fnos: false, candidates: [], hint: '' });
+const dirChoice = ref('');
+const dirCustom = ref('');
+const dirSaving = ref(false);
 async function load() {
   const d = await call('/pointshub/admin/backups', { admin: true });
   items.value = d.items || []; dir.value = d.dir || '';
   if (d.schedule) sched.value = Object.assign({}, sched.value, d.schedule);
   else sched.value.enabled = !!d.auto_enabled;
 }
-onMounted(load);
+onMounted(() => { load(); loadDir(); });
+
+function syncDirChoice() {
+  const d = dirInfo.value;
+  const cur = d.dir || '';
+  const list = d.candidates || [];
+  if (list.some((c) => c.path === cur) || d.fnos) {
+    dirChoice.value = cur;
+    dirCustom.value = '';
+  } else {
+    dirChoice.value = CUSTOM_DIR;
+    dirCustom.value = cur;
+  }
+}
+async function loadDir() {
+  const d = await call('/pointshub/admin/backup-dir', { admin: true });
+  if (d) dirInfo.value = d;
+  syncDirChoice();
+}
+const dirOptions = computed(() => {
+  const list = (dirInfo.value.candidates || []).slice();
+  const cur = dirInfo.value.dir;
+  if (cur && !list.some((c) => c.path === cur)) list.unshift({ path: cur, label: '当前使用', kind: 'current' });
+  return list;
+});
+const dirTarget = computed(() => (dirChoice.value === CUSTOM_DIR ? dirCustom.value.trim() : dirChoice.value));
+const dirDirty = computed(() => !!dirTarget.value && dirTarget.value !== dirInfo.value.dir);
+async function saveDir() {
+  const target = dirTarget.value;
+  if (!target) return toast('请选择或填写备份目录');
+  dirSaving.value = true;
+  try {
+    const d = await call('/pointshub/admin/backup-dir', { method: 'PUT', body: { path: target }, admin: true });
+    if (d) dirInfo.value = d;
+    syncDirChoice();
+    toast('备份目录已保存');
+    await load();
+  } catch (e) {} finally { dirSaving.value = false; }
+}
+async function resetDir() {
+  dirSaving.value = true;
+  try {
+    const d = await call('/pointshub/admin/backup-dir', { method: 'PUT', body: { path: '' }, admin: true });
+    if (d) dirInfo.value = d;
+    syncDirChoice();
+    toast('已恢复默认备份目录');
+    await load();
+  } catch (e) {} finally { dirSaving.value = false; }
+}
 const weekdayName = (n) => (WEEKDAYS.find((x) => x[0] === Number(n)) || WEEKDAYS[0])[1];
 const scheduleText = computed(() => {
   const s = sched.value;
@@ -117,6 +171,31 @@ function fmtTime(t, short) {
       </DataList>
     </div>
 
+    <div class="pane">
+      <div class="pane-h">
+        <h3>备份目录</h3>
+        <span class="kbadge">{{ dirInfo.dir }}</span>
+      </div>
+      <div class="sched-body">
+        <div class="sched-row">
+          <label for="backup-dir-select">备份目录</label>
+          <select id="backup-dir-select" v-model="dirChoice">
+            <option v-for="c in dirOptions" :key="c.kind + ':' + c.path" :value="c.path">{{ c.label }} — {{ c.path }}</option>
+            <option v-if="!dirInfo.fnos" :value="CUSTOM_DIR">自定义目录…</option>
+          </select>
+        </div>
+        <div v-if="dirChoice === CUSTOM_DIR" class="sched-row">
+          <label for="backup-dir-custom">自定义绝对路径</label>
+          <input id="backup-dir-custom" v-model.trim="dirCustom" placeholder="如 /Users/me/points-backups" autocomplete="off" />
+        </div>
+        <div class="dir-actions">
+          <button class="btn pri sm" :disabled="!dirDirty || dirSaving" @click="saveDir">{{ dirSaving ? '保存中…' : '保存备份目录' }}</button>
+          <button v-if="dirInfo.is_custom" class="btn gh sm" :disabled="dirSaving" @click="resetDir">恢复默认</button>
+        </div>
+      </div>
+      <div class="sched-foot"><span class="sched-hint">{{ dirInfo.hint }}</span></div>
+    </div>
+
     <div class="pane sched-pane">
       <div class="pane-h">
         <h3>自动备份</h3>
@@ -182,11 +261,12 @@ function fmtTime(t, short) {
 .sched-unit span{font-size:calc(10.5px * var(--font-scale, 1));color:var(--muted);flex-shrink:0}
 .sched-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 18px 16px}
 .sched-hint{font-size:calc(10.5px * var(--font-scale, 1));color:var(--muted);line-height:1.6;flex:1;min-width:200px}
+.dir-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:2px}
 @media (max-width:767px){
   .sched-body{grid-template-columns:1fr;padding:2px 12px 12px;gap:10px}
   .sched-row select,.sched-row input{font-size:calc(16px * var(--font-scale, 1));height:40px}
   .sched-foot{padding:0 12px 14px}
   .sched-hint{font-size:calc(10px * var(--font-scale, 1));min-width:0}
+  .dir-actions{padding-bottom:0}
 }
 </style>
-

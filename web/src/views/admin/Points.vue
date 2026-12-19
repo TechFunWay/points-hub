@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
+import { useRouter } from 'vue-router';
 import Shell from './Shell.vue';
 import DataList from '../../components/DataList.vue';
 import Icon from '../../components/Icon.vue';
@@ -8,6 +9,8 @@ import { toast } from '../../ui.js';
 import { terms } from '../../terms.js';
 import { takeAdminScannedMember } from '../../utils/adminScan.js';
 import jsQR from 'jsqr';
+
+const router = useRouter();
 
 // 页面 = 积分流水列表；录入收进「添加记录」弹窗，避免表单长期占满首屏。
 const rows = ref([]);
@@ -340,6 +343,14 @@ function parseScanPayload(text) {
 function resolveScanText() { resolveScan(scanText.value, false); }
 async function resolveScan(raw, fromCamera = false) {
   if (scanBusy.value) return;
+  // 这是成员的兑换凭证二维码：不是员工身份码，转到「兑换审核」的扫码核销里识别兑换信息。
+  // 仍用当前管理员登录态，不切换成员令牌。
+  const redeem = String(raw == null ? '' : raw).match(/#\/r\/([A-Za-z0-9_-]+)/);
+  if (redeem) {
+    closeScan();
+    router.push({ path: '/a/audit', query: { scan: redeem[1] } });
+    return;
+  }
   const parsed = parseScanPayload(raw);
   if (!parsed.ok) {
     scanStatus.value = parsed.error;
