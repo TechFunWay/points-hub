@@ -54,7 +54,8 @@ func init() {
 			if err := db.Model(&database.User{}).Where("role = ? AND super_admin_slot IS NULL", "admin").Update("role", "user").Error; err != nil {
 				return err
 			}
-			if err := seedDemoData(db); err != nil {
+			// 备份与恢复改为仅超级管理员专属后，清理旧管理员资料里残留的 backup.manage。
+			if err := stripRetiredAdminPerms(db); err != nil {
 				return err
 			}
 			// 升级前已有库存的礼品补一条期初记录，保证明细从启用时刻起可对账。
@@ -90,6 +91,8 @@ func setupPublicRoutes(public *gin.RouterGroup, db *gorm.DB) {
 	public.POST("/pointshub/member/fnos-login", handleMemberFnOSLogin(db))
 	public.POST("/pointshub/auth/fnos-state", handleFnOSLoginState(db))
 	public.GET("/pointshub/public/template", handlePublicTemplate(db))
+	// 排行榜大屏：只读、凭令牌访问，无需登录；令牌由管理端「大屏展示」入口生成。
+	public.GET("/pointshub/public/bigscreen", handlePublicBigScreen(db))
 	// 账号级外观偏好：管理员（含尚未授权、无后台权限的账号）与成员都可读写自己的偏好；
 	// 未设置的字段继承系统默认值，见 prefs.go。
 	public.GET("/pointshub/account/prefs", requireAccount(db), handleGetPrefs(db))
@@ -117,6 +120,7 @@ func setupAppAdminRoutes(api *gin.RouterGroup, db *gorm.DB) {
 
 	admin.GET("/overview", requireAdmin(db, ""), handleOverview(db))
 	admin.GET("/leaderboard", requireAdmin(db, "member.view"), handleLeaderboard(db))
+	admin.GET("/bigscreen-link", requireAdmin(db, "member.view"), handleBigScreenLink(db))
 	admin.GET("/system-configs", requireAdmin(db, ""), handleSystemConfigs(db))
 	admin.GET("/profile", requireAdmin(db, ""), handleAdminProfile(db))
 	admin.PUT("/profile/password", requireAdmin(db, ""), handleAdminPassword(db))
@@ -140,9 +144,11 @@ func setupAppAdminRoutes(api *gin.RouterGroup, db *gorm.DB) {
 	edit.PATCH("/members/:id", handleUpdateMember(db))
 	edit.POST("/members/:id/reset-credential", handleResetCredential(db))
 	edit.POST("/members/:id/password", handleSetPassword(db))
+	edit.DELETE("/members/:id", handleDeleteMember(db))
 
 	write := admin.Group("", requireAdmin(db, "ledger.write"))
 	write.POST("/ledger", handleCreateLedger(db))
+	write.DELETE("/ledger/:id", handleUndoLedger(db))
 	write.POST("/ledger/batch", handleBatchCreateLedger(db))
 	write.POST("/ledger/scan", handleScanLedger(db))
 	write.POST("/ledger/import", handleImportLedger(db))
@@ -179,9 +185,14 @@ func setupAppAdminRoutes(api *gin.RouterGroup, db *gorm.DB) {
 	sys.POST("/migrate/plan", handleMigratePlan(db))
 	sys.POST("/migrate/run", handleMigrateRun(db))
 
+	// 审计记录：默认仅超级管理员可看；普通管理员需超管在权限里勾选「查看审计记录」（audit.view）。
+	auditLogs := admin.Group("", requireAdmin(db, "audit.view"))
+	auditLogs.GET("/audit-logs", handleAuditLogs(db))
+	auditLogs.GET("/audit-logs/export", handleExportAuditLogs(db))
+
 	// 备份恢复：复用底座同一批处理器（含整目录数据包与上传恢复），
-	// 但门槛改成本应用的管理员权限，而不是全局超管。
-	bk := admin.Group("", requireAdmin(db, "backup.manage"))
+	// 仅超级管理员可用；其他管理员即使旧数据里残留 backup.manage 也一律拒绝。
+	bk := admin.Group("", requireAdmin(db, ""), requireBackupSuperAdmin)
 	backup.RegisterSpaceRoutes(bk, db, config.C.DataDir)
 	// 备份目录可选择：默认 <data-dir>/backups，飞牛只从应用授权目录 / 共享目录里选。
 	// 路径特意放 /backup-dir（不在 /backups/:name 的通配层下），避开 gin 路由冲突。

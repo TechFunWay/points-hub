@@ -2,6 +2,7 @@
 // 更新执行只对超级管理员开放（后端 can_apply 同源判断）；普通管理员只读，普通成员看不到入口。
 import { computed, ref } from 'vue';
 import { call } from './api.js';
+import { applyServicePort } from './appBase.js';
 
 const DISMISS_KEY = 'pointshub.update_dismissed';
 
@@ -44,6 +45,7 @@ export async function loadAppVersion() {
   try {
     const d = await call('/version', { quiet: true });
     if (d && d.version) appVersion.value = String(d.version);
+    if (d && d.servicePort) applyServicePort(d.servicePort);
   } catch (e) { /* 版本读取失败不挡页面 */ }
 }
 

@@ -2,6 +2,7 @@ package pointshub
 
 import (
 	"encoding/json"
+	"github.com/TechFunWay/fungo/core/audit"
 	"strings"
 	"time"
 
@@ -174,6 +175,7 @@ func handleImportTemplate(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorInternal(c, "保存模板失败")
 			return
 		}
+		audit.Log(db, c, "pointshub_template_import", "config", 0, "导入场景模板："+row.Name+"（"+id+"）")
 		for _, item := range customTemplates(db) {
 			if item.ID == id {
 				response.Success(c, gin.H{"item": gin.H{"id": item.ID, "name": item.Name, "desc": item.Desc, "terms": item.Terms, "configs": item.Configs, "builtin": false}})

@@ -5,7 +5,7 @@
 import { ref, onMounted } from 'vue';
 import MemberLayout from './MemberLayout.vue';
 import { call } from '../../api.js';
-import { toast } from '../../ui.js';
+import { toast, toastError } from '../../ui.js';
 import Icon from '../../components/Icon.vue';
 import { loadMemberMe } from './store.js';
 
@@ -15,7 +15,6 @@ const email = ref('');
 const phone = ref('');
 const pw = ref('');
 const pw2 = ref('');
-const oldPw = ref('');
 const busy = ref(false);
 
 function fill(d) {
@@ -31,18 +30,15 @@ onMounted(async () => {
 
 async function save() {
   if (busy.value) return;
-  if (pw.value && pw.value.length < 8) return toast('密码至少 8 位');
-  if (pw.value && pw.value !== pw2.value) return toast('两次输入的密码不一致');
+  if (pw.value && pw.value.length < 8) return toastError('密码至少 8 位');
+  if (pw.value && pw.value !== pw2.value) return toastError('两次输入的密码不一致');
   busy.value = true;
   try {
     const body = { account: account.value.trim(), email: email.value.trim(), phone: phone.value.trim() };
-    if (pw.value) {
-      body.password = pw.value;
-      if (oldPw.value) body.old_password = oldPw.value;
-    }
+    if (pw.value) body.password = pw.value;
     const d = await call('/pointshub/me/account', { method: 'PUT', body, member: true });
     fill(d);
-    pw.value = ''; pw2.value = ''; oldPw.value = '';
+    pw.value = ''; pw2.value = '';
     await loadMemberMe();
     toast('已保存');
   } catch (e) { /* call 已提示 */ } finally { busy.value = false; }
@@ -75,12 +71,8 @@ async function save() {
           <label>手机号（登录名，可选）</label>
           <input v-model="phone" autocomplete="tel" placeholder="如 13800138000" />
         </div>
-        <div v-if="me && me.has_password" class="fld">
-          <label>原密码（改密码时填）</label>
-          <input v-model="oldPw" type="password" autocomplete="current-password" placeholder="原密码" />
-        </div>
         <div class="fld">
-          <label>{{ me && me.has_password ? '新密码（留空不改）' : '设置密码' }}</label>
+          <label>{{ me && me.has_password ? '新密码（留空不改，已登录无需输入原密码）' : '设置密码' }}</label>
           <input v-model="pw" type="password" autocomplete="new-password" placeholder="至少 8 位" />
         </div>
         <div class="fld">

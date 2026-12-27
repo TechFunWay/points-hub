@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import Shell from './Shell.vue';
 import { call } from '../../api.js';
-import { toast, confirmSheet } from '../../ui.js';
+import { toast, toastError, confirmSheet } from '../../ui.js';
 import Icon from '../../components/Icon.vue';
 import DataList from '../../components/DataList.vue';
 
@@ -34,7 +34,7 @@ function openCreate() {
   form.value = { username: '', name: '', password: '', perms: ['member.view', 'ledger.write'] };
 }
 function openEdit(u) {
-  if (u.role === 'super') return toast('超管全权限，不可削减');
+  if (u.role === 'super') return toastError('超管全权限，不可削减');
   editing.value = u;
   form.value = { username: u.username, name: u.name, password: '', perms: [...(u.perms || [])] };
 }
@@ -45,10 +45,10 @@ function togglePerm(k) {
   if (i >= 0) form.value.perms.splice(i, 1); else form.value.perms.push(k);
 }
 async function save() {
-  if (!editing.value.id && !form.value.username.trim()) return toast('请填写登录账号');
-  if (!editing.value.id && form.value.password.length < 8) return toast('初始密码至少 8 位');
-  if (!form.value.name.trim()) return toast('请填写姓名');
-  if (!form.value.perms.length) return toast('至少勾选一项权限');
+  if (!editing.value.id && !form.value.username.trim()) return toastError('请填写登录账号');
+  if (!editing.value.id && form.value.password.length < 8) return toastError('初始密码至少 8 位');
+  if (!form.value.name.trim()) return toastError('请填写姓名');
+  if (!form.value.perms.length) return toastError('至少勾选一项权限');
   busy.value = true;
   try {
     if (editing.value.id) {
@@ -63,18 +63,18 @@ async function save() {
   } catch (e) { /* toast 已提示 */ } finally { busy.value = false; }
 }
 async function toggleStatus(u) {
-  if (u.role === 'super') return toast('超管账号不可停用');
+  if (u.role === 'super') return toastError('超管账号不可停用');
   await call('/pointshub/admin/users/' + u.id, { method: 'PATCH', body: { status: u.status === 'active' ? 'disabled' : 'active' }, admin: true });
   toast('已更新'); load();
 }
 async function del(u) {
-  if (u.role === 'super') return toast('超管账号不可删除');
+  if (u.role === 'super') return toastError('超管账号不可删除');
   if (!(await confirmSheet('删除管理员', '删除后该账号立即无法登录，历史操作记录保留。', '确认删除'))) return;
   await call('/pointshub/admin/users/' + u.id, { method: 'DELETE', admin: true });
   toast('已删除'); load();
 }
 async function resetPw() {
-  if (newPw.value.length < 8) return toast('新密码至少 8 位');
+  if (newPw.value.length < 8) return toastError('新密码至少 8 位');
   await call('/pointshub/admin/users/' + pwUser.value.id + '/reset-password', { method: 'POST', body: { password: newPw.value }, admin: true });
   toast('密码已重置，请线下告知本人');
   pwUser.value = null; newPw.value = '';
@@ -99,7 +99,7 @@ const cols = computed(() => [
   { key: 'perms', label: '权限', mobile: 'hide', width: '320px' },
   { key: 'status', label: '状态', role: 'status' },
   { key: 'last_login_at', label: '最后登录' },
-  { key: 'actions', label: '操作', role: 'actions', align: 'right' },
+  { key: 'actions', label: '操作', role: 'actions', align: 'center' },
 ]);
 </script>
 

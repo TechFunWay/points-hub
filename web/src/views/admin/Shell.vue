@@ -5,6 +5,7 @@ import Icon from '../../components/Icon.vue';
 import SupportEntry from '../../components/SupportEntry.vue';
 import UpdateDialog from '../../components/UpdateDialog.vue';
 import { setAdminToken, call, serverLogout } from '../../api.js';
+import { loadAdminProfile, getCachedAdminProfile, adminHasPerm, clearAdminProfileCache } from '../../utils/adminProfile.js';
 import { currentMode, setMode } from '../../theme.js';
 import { siteName, applySiteName } from '../../site.js';
 import { terms, applyTerms } from '../../terms.js';
@@ -16,13 +17,17 @@ import {
 const route = useRoute(); const r = useRouter();
 const drawer = ref(false);
 const pending = ref(0);
-const me = ref({ name: '管理员', username: 'admin', role: 'super', perms: ['*'] });
+const cachedProfile = getCachedAdminProfile();
+const me = ref(cachedProfile || { name: '管理员', username: 'admin', role: '', perms: [] });
+const meReady = ref(!!cachedProfile);
 const menuOpen = ref(false);
 const userMenu = ref(null);
+const mainEl = ref(null);
 
 // 导航按当前管理员的权限格过滤：超管持 * 全可见，受限管理员只看得到授权页。
-// 没有权限的页面后端同样会 403，前端隐藏只是为了不让用户点进死路。
+// 资料未就绪时不生成任何菜单项，避免没权限的菜单先闪现再消失；直接访问无权限地址由路由守卫拦截。
 const nav = computed(() => {
+  if (!meReady.value) return [];
   const t = terms.value;
   const all = [
     { g: '工作台' },
@@ -36,17 +41,20 @@ const nav = computed(() => {
     { p: '/a/system', n: '系统配置', i: 'sliders', perm: 'system.manage' },
     { p: '/a/config', n: '业务配置', i: 'gear', perm: 'config.edit' },
     { p: '/a/templates', n: '场景模板', i: 'spark', perm: 'config.edit' },
-    { p: '/a/backup', n: '备份恢复', i: 'shield', perm: 'backup.manage' },
+    { p: '/a/backup', n: '备份恢复', i: 'shield', superOnly: true },
     { p: '/a/users', n: '管理员权限', i: 'key', perm: 'system.manage' },
+    { p: '/a/audit-logs', n: '审计记录', i: 'shield', perm: 'audit.view' },
     { p: '/a/migrate', n: '数据库迁移', i: 'db', perm: 'system.manage' },
   ];
-  const perms = me.value.perms || [];
-  const allow = (p) => !p || perms.includes('*') || perms.includes(p);
+  const allow = (item) => {
+    if (item.superOnly && me.value.role !== 'super') return false;
+    return adminHasPerm(me.value, item.perm);
+  };
   const out = [];
   let pendingGroup = null;
   all.forEach((item) => {
     if (item.g) { pendingGroup = item; return; }
-    if (!allow(item.perm)) return;
+    if (!allow(item)) return;
     if (pendingGroup) { out.push(pendingGroup); pendingGroup = null; }
     out.push(item);
   });
@@ -63,20 +71,26 @@ const roleName = computed(() => (me.value.role === 'super' ? '超级管理员' :
 const initial = computed(() => String(me.value.name || '管').trim().charAt(0));
 
 onMounted(async () => {
+  // 路由守卫已校验并缓存过资料：这里同步拿到后只需在异常情况下兜底刷新，菜单首帧即按权限渲染。
+  try {
+    const { status, profile } = await loadAdminProfile();
+    if (status === 200 && profile) me.value = profile;
+  } catch (e) {}
+  meReady.value = true;
   try { const d = await call('/pointshub/admin/redemptions?status=pending&size=1', { admin: true, quiet: true }); pending.value = d.total || 0; } catch (e) {}
   try {
     const s = await call('/pointshub/admin/system-configs', { admin: true, quiet: true });
     applySiteName(s.site_name);
     applyTerms(s.terms);
   } catch (e) {}
-  try { me.value = await call('/pointshub/admin/profile', { admin: true, quiet: true }); } catch (e) {}
   loadAppVersion();
   refreshUpdate(false);
 });
 async function logout() {
   // 先让服务端清掉网关域会话 Cookie，再清本地令牌；顺序反了会把清除请求也丢掉。
   await serverLogout();
-  setAdminToken(''); r.replace('/login');
+  clearAdminProfileCache();
+  setAdminToken(''); r.replace('/a/login');
 }
 function close() { drawer.value = false; }
 
@@ -91,7 +105,7 @@ let updateTimer = 0;
 onMounted(() => { updateTimer = window.setInterval(() => refreshUpdate(false), 30 * 60 * 1000); });
 onUnmounted(() => clearInterval(updateTimer));
 
-watch(() => route.path, () => { drawer.value = false; menuOpen.value = false; });
+watch(() => route.path, () => { drawer.value = false; menuOpen.value = false; if (mainEl.value) mainEl.value.scrollTop = 0; });
 </script>
 
 <template>
@@ -99,9 +113,11 @@ watch(() => route.path, () => { drawer.value = false; menuOpen.value = false; })
     <div v-if="drawer" class="nav-mask" @click="close"></div>
     <aside class="nav" :class="{ open: drawer }">
       <div class="nlogo"><div class="logo"><Icon name="cube" /></div><b>{{ siteName }}</b><button class="nav-x" @click="close"><Icon name="x" /></button></div>
-      <template v-for="(n, i) in nav" :key="i">
-        <div v-if="n.g" class="ngroup">{{ n.g }}</div>
-        <router-link v-else :to="n.p" class="nitem" :class="{ on: route.path === n.p || route.path.startsWith(n.p + '/') }" @click="close"><Icon :name="n.i" /><span class="nlabel">{{ n.n }}</span><span v-if="n.count" class="nbadge">{{ n.count }}</span></router-link>
+      <template v-if="meReady">
+        <template v-for="(n, i) in nav" :key="i">
+          <div v-if="n.g" class="ngroup">{{ n.g }}</div>
+          <router-link v-else :to="n.p" class="nitem" :class="{ on: route.path === n.p || route.path.startsWith(n.p + '/') }" @click="close"><Icon :name="n.i" /><span class="nlabel">{{ n.n }}</span><span v-if="n.count" class="nbadge">{{ n.count }}</span></router-link>
+        </template>
       </template>
     </aside>
     <div class="bodycol">
@@ -135,7 +151,7 @@ watch(() => route.path, () => { drawer.value = false; menuOpen.value = false; })
           </div>
         </div>
       </header>
-      <div class="main">
+      <div ref="mainEl" class="main" data-kb-scroll>
         <div v-if="updateBannerVisible" class="upd-banner" role="status">
           <div class="upd-banner-tx"><span class="upd-tag">发现新版本</span><span><b>{{ latestVersion }}</b>（当前 {{ currentVersion }}）可更新，查看更新日志后由超级管理员手动更新。</span></div>
           <div class="upd-banner-acts">
@@ -143,7 +159,8 @@ watch(() => route.path, () => { drawer.value = false; menuOpen.value = false; })
             <button class="upd-banner-x" type="button" aria-label="关闭更新提示" @click="dismissUpdateBanner">×</button>
           </div>
         </div>
-        <SupportEntry scope="admin" /><slot />
+        <!-- 支持作者只对首次注册的超级管理员渲染，普通管理员与普通用户完全不可见 -->
+        <SupportEntry v-if="me.role === 'super'" scope="admin" /><slot />
       </div>
     </div>
   </div>

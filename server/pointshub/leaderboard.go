@@ -1,7 +1,11 @@
 package pointshub
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/TechFunWay/fungo/core/businessconfig"
@@ -94,12 +98,76 @@ type leaderboardRow struct {
 	Value     int    `json:"value"`
 }
 
+// leaderboardDateRange 排行榜自定义时间段：from / to 均为本地日期（YYYY-MM-DD，含首尾两天）。
+// 不传时沿用业务配置的统计周期；只传 from 表示从该日起至今，只传 to 表示截至该日（含当天）。
+type leaderboardDateRange struct {
+	active  bool
+	hasFrom bool
+	hasTo   bool
+	from    time.Time
+	to      time.Time // 结束日期当天 00:00，用于日期比较
+	toExcl  time.Time // 结束日期次日 00:00，用于 occurred_at < toExcl
+	fromStr string
+	toStr   string
+	label   string
+}
+
+func leaderboardRangeLabel(r leaderboardDateRange) string {
+	switch {
+	case r.hasFrom && r.hasTo:
+		if r.from.Year() == r.to.Year() {
+			return r.fromStr + " 至 " + r.toStr[5:]
+		}
+		return r.fromStr + " 至 " + r.toStr
+	case r.hasFrom:
+		return r.fromStr + " 起"
+	default:
+		return "截至 " + r.toStr
+	}
+}
+
+// parseLeaderboardDateRange 解析查询串 from / to；格式错误或开始晚于结束返回可直接展示给用户的中文提示。
+func parseLeaderboardDateRange(c *gin.Context) (leaderboardDateRange, string) {
+	loc := time.Now().Location()
+	fromRaw := strings.TrimSpace(c.Query("from"))
+	toRaw := strings.TrimSpace(c.Query("to"))
+	var r leaderboardDateRange
+	if fromRaw != "" {
+		d, err := time.ParseInLocation("2006-01-02", fromRaw, loc)
+		if err != nil {
+			return r, "开始日期格式不正确，请使用 YYYY-MM-DD"
+		}
+		r.hasFrom = true
+		r.from = d
+		r.fromStr = d.Format("2006-01-02")
+	}
+	if toRaw != "" {
+		d, err := time.ParseInLocation("2006-01-02", toRaw, loc)
+		if err != nil {
+			return r, "结束日期格式不正确，请使用 YYYY-MM-DD"
+		}
+		r.hasTo = true
+		r.to = d
+		r.toStr = d.Format("2006-01-02")
+		r.toExcl = d.AddDate(0, 0, 1)
+	}
+	if r.hasFrom && r.hasTo && r.from.After(r.to) {
+		return r, "开始日期不能晚于结束日期"
+	}
+	r.active = r.hasFrom || r.hasTo
+	if r.active {
+		r.label = leaderboardRangeLabel(r)
+	}
+	return r, ""
+}
+
 // leaderboardRows 计算某个榜单的前 N 名。成员停用的不参与排行；并列时按编号升序。
-func leaderboardRows(db *gorm.DB, metric, period string, excludeRedeem bool, now time.Time, limit int) []leaderboardRow {
+// rng.active 时按所选日期区间统计：净得分/加分/扣分/兑换榜只算区间内流水；
+// 当前积分榜是累计余额，按结束日期（含当天）截取快照，未传结束日期时仍为当前全部余额。
+func leaderboardRows(db *gorm.DB, metric, period string, excludeRedeem bool, now time.Time, limit int, rng leaderboardDateRange) []leaderboardRow {
 	var q *gorm.DB
 	switch metric {
 	case "balance":
-		// 当前积分 = 全部流水之和，不受周期影响。
 		q = db.Model(&Ledger{}).Select("member_id, COALESCE(SUM(delta),0) AS value")
 	case "net":
 		q = db.Model(&Ledger{}).Select("member_id, COALESCE(SUM(delta),0) AS value")
@@ -121,10 +189,19 @@ func leaderboardRows(db *gorm.DB, metric, period string, excludeRedeem bool, now
 	default:
 		return []leaderboardRow{}
 	}
-	if metric != "balance" {
-		if start, ok := leaderboardPeriodStart(period, now); ok {
-			q = q.Where("occurred_at >= ?", start)
+	if metric == "balance" {
+		if rng.hasTo {
+			q = q.Where("occurred_at < ?", rng.toExcl)
 		}
+	} else if rng.active {
+		if rng.hasFrom {
+			q = q.Where("occurred_at >= ?", rng.from)
+		}
+		if rng.hasTo {
+			q = q.Where("occurred_at < ?", rng.toExcl)
+		}
+	} else if start, ok := leaderboardPeriodStart(period, now); ok {
+		q = q.Where("occurred_at >= ?", start)
 	}
 	q = q.Group("member_id")
 	var aggs []leaderboardAgg
@@ -255,6 +332,43 @@ func joinStrings(ss []string, sep string) string {
 
 // handleLeaderboard 管理端积分排行榜数据：榜单配置 + 当前榜单 + 最近动态。
 // 读取权限沿用 member.view（看榜与看成员流水同一类只读权限）。
+type leaderboardSettings struct {
+	period         string
+	topN           int
+	excludeRedeem  bool
+	boards         []leaderboardBoardDef
+	refreshSeconds int
+	activityLimit  int
+	activityTypes  []string
+}
+
+// loadLeaderboardSettings 读取排行榜业务配置；管理端排行榜与大屏展示共用同一套口径。
+func loadLeaderboardSettings(db *gorm.DB) leaderboardSettings {
+	period := businessconfig.String(db, "leaderboard_period")
+	if period != "month" && period != "year" && period != "all" {
+		period = "month"
+	}
+	topN := clampInt(businessconfig.Int(db, "leaderboard_top_n"), 1, 200)
+	return leaderboardSettings{
+		period:         period,
+		topN:           topN,
+		excludeRedeem:  businessconfig.Bool(db, "leaderboard_exclude_redeem"),
+		boards:         leaderboardSelectedBoards(db),
+		refreshSeconds: clampInt(businessconfig.Int(db, "leaderboard_refresh_seconds"), 0, 600),
+		activityLimit:  clampInt(businessconfig.Int(db, "leaderboard_activity_limit"), 0, 200),
+		activityTypes:  businessconfig.Strings(db, "leaderboard_activity_types"),
+	}
+}
+
+func (s leaderboardSettings) activityPayload(db *gorm.DB) gin.H {
+	return gin.H{
+		"enabled": s.activityLimit > 0 && len(s.activityTypes) > 0,
+		"limit":   s.activityLimit,
+		"types":   s.activityTypes,
+		"rows":    leaderboardActivity(db, s.activityLimit, s.activityTypes),
+	}
+}
+
 func handleLeaderboard(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !businessconfig.Bool(db, "leaderboard_enabled") {
@@ -262,19 +376,18 @@ func handleLeaderboard(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		now := time.Now()
-		period := businessconfig.String(db, "leaderboard_period")
-		if period != "month" && period != "year" && period != "all" {
-			period = "month"
+		cfg := loadLeaderboardSettings(db)
+		rng, rangeErr := parseLeaderboardDateRange(c)
+		if rangeErr != "" {
+			response.ErrorBadRequest(c, rangeErr)
+			return
 		}
-		topN := businessconfig.Int(db, "leaderboard_top_n")
-		if topN < 1 {
-			topN = 1
+		period, topN, excludeRedeem, boards := cfg.period, cfg.topN, cfg.excludeRedeem, cfg.boards
+		periodLabel := leaderboardPeriodLabel(period)
+		if rng.active {
+			period = "custom"
+			periodLabel = rng.label
 		}
-		if topN > 200 {
-			topN = 200
-		}
-		excludeRedeem := businessconfig.Bool(db, "leaderboard_exclude_redeem")
-		boards := leaderboardSelectedBoards(db)
 
 		boardKey := c.Query("board")
 		valid := false
@@ -290,24 +403,27 @@ func handleLeaderboard(db *gorm.DB) gin.HandlerFunc {
 		payload := gin.H{
 			"enabled":         true,
 			"period":          period,
-			"period_label":    leaderboardPeriodLabel(period),
+			"period_label":    periodLabel,
+			"range_active":    rng.active,
+			"from_date":       rng.fromStr,
+			"to_date":         rng.toStr,
 			"top_n":           topN,
 			"exclude_redeem":  excludeRedeem,
 			"boards":          boards,
-			"refresh_seconds": clampInt(businessconfig.Int(db, "leaderboard_refresh_seconds"), 0, 600),
+			"refresh_seconds": cfg.refreshSeconds,
 			"generated_at":    now.Format("2006-01-02 15:04:05"),
 		}
 		if valid || len(boards) > 0 {
-			payload["board"] = gin.H{"key": boardKey, "name": leaderboardBoardName(boardKey), "rows": leaderboardRows(db, boardKey, period, excludeRedeem, now, topN)}
+			desc := ""
+			for _, b := range boards {
+				if b.Key == boardKey {
+					desc = b.Desc
+					break
+				}
+			}
+			payload["board"] = gin.H{"key": boardKey, "name": leaderboardBoardName(boardKey), "desc": desc, "rows": leaderboardRows(db, boardKey, period, excludeRedeem, now, topN, rng)}
 		}
-		actLimit := clampInt(businessconfig.Int(db, "leaderboard_activity_limit"), 0, 200)
-		actTypes := businessconfig.Strings(db, "leaderboard_activity_types")
-		payload["activity"] = gin.H{
-			"enabled": actLimit > 0 && len(actTypes) > 0,
-			"limit":   actLimit,
-			"types":   actTypes,
-			"rows":    leaderboardActivity(db, actLimit, actTypes),
-		}
+		payload["activity"] = cfg.activityPayload(db)
 		response.Success(c, payload)
 	}
 }
@@ -320,4 +436,135 @@ func clampInt(v, lo, hi int) int {
 		return hi
 	}
 	return v
+}
+
+const bigScreenTokenKey = "leaderboard_bigscreen_token"
+
+// 大屏模板白名单：链接参数与业务配置都只接受这些值，非法值回落到经典模板。
+var bigScreenTemplateKeys = []string{"classic", "gold", "aurora", "paper", "wall"}
+
+func validBigScreenTemplate(key string) bool {
+	for _, k := range bigScreenTemplateKeys {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}
+
+// bigScreenDefaultTemplate 读取业务配置里的大屏默认模板，未配置或非法时回落 classic。
+func bigScreenDefaultTemplate(db *gorm.DB) string {
+	t := strings.TrimSpace(businessconfig.String(db, "leaderboard_bigscreen_template"))
+	if validBigScreenTemplate(t) {
+		return t
+	}
+	return "classic"
+}
+
+// resolveBigScreenTemplate 链接参数优先，其次业务配置；非法参数忽略。
+func resolveBigScreenTemplate(db *gorm.DB, query string) string {
+	if q := strings.TrimSpace(query); validBigScreenTemplate(q) {
+		return q
+	}
+	return bigScreenDefaultTemplate(db)
+}
+
+// ensureBigScreenToken 为大屏展示生成并持久化访问令牌：只在首次获取链接时生成，后续复用，管理员无需每次换链接。
+func ensureBigScreenToken(db *gorm.DB) (string, error) {
+	if token := strings.TrimSpace(sysGet(db, bigScreenTokenKey, "")); token != "" {
+		return token, nil
+	}
+	buf := make([]byte, 24)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	token := hex.EncodeToString(buf)
+	if err := sysSet(db, bigScreenTokenKey, token); err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+// handleBigScreenLink 管理端获取大屏展示链接；链接基址与入口码/个人码同口径（网关下指向应用直连地址）。
+func handleBigScreenLink(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		token, err := ensureBigScreenToken(db)
+		if err != nil {
+			response.ErrorInternal(c, "获取大屏链接失败，请稍后重试")
+			return
+		}
+		url := publicBaseURL(c) + "/#/bigscreen?token=" + token
+		tpl := resolveBigScreenTemplate(db, c.Query("template"))
+		// 只有链接显式指定了合法模板才把 template 写进地址；未指定时不写，打开时仍跟随业务配置的默认模板。
+		if q := strings.TrimSpace(c.Query("template")); validBigScreenTemplate(q) {
+			url += "&template=" + q
+		}
+		response.Success(c, gin.H{
+			"url":      url,
+			"token":    token,
+			"template": tpl,
+		})
+	}
+}
+
+// handlePublicBigScreen 大屏只读数据接口：凭令牌访问，无需登录；展示内容全部由排行榜业务配置决定。
+func handlePublicBigScreen(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		got := strings.TrimSpace(c.Query("token"))
+		want := strings.TrimSpace(sysGet(db, bigScreenTokenKey, ""))
+		if got == "" || want == "" || subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
+			response.ErrorForbidden(c, "大屏链接无效或已失效，请到管理后台「排行榜 → 大屏展示」重新获取")
+			return
+		}
+		siteName := sysGet(db, sysKeySiteName, "积分管家")
+		template := resolveBigScreenTemplate(db, c.Query("template"))
+		if !businessconfig.Bool(db, "leaderboard_enabled") {
+			response.Success(c, gin.H{
+				"enabled":   false,
+				"site_name": siteName,
+				"terms":     businessconfig.JSON(db, "terms"),
+			})
+			return
+		}
+		now := time.Now()
+		cfg := loadLeaderboardSettings(db)
+		rng, rangeErr := parseLeaderboardDateRange(c)
+		if rangeErr != "" {
+			response.ErrorBadRequest(c, rangeErr)
+			return
+		}
+		period := cfg.period
+		periodLabel := leaderboardPeriodLabel(cfg.period)
+		if rng.active {
+			period = "custom"
+			periodLabel = rng.label
+		}
+		panels := make([]gin.H, 0, len(cfg.boards))
+		for _, b := range cfg.boards {
+			panels = append(panels, gin.H{
+				"key":  b.Key,
+				"name": b.Name,
+				"desc": b.Desc,
+				"rows": leaderboardRows(db, b.Key, period, cfg.excludeRedeem, now, cfg.topN, rng),
+			})
+		}
+		response.Success(c, gin.H{
+			"enabled":         true,
+			"site_name":       siteName,
+			"terms":           businessconfig.JSON(db, "terms"),
+			"period":          period,
+			"period_label":    periodLabel,
+			"range_active":    rng.active,
+			"from_date":       rng.fromStr,
+			"to_date":         rng.toStr,
+			"top_n":           cfg.topN,
+			"exclude_redeem":  cfg.excludeRedeem,
+			"boards":          cfg.boards,
+			"panels":          panels,
+			"activity":        cfg.activityPayload(db),
+			"refresh_seconds": cfg.refreshSeconds,
+			"template":        template,
+			"generated_at":    now.Format("2006-01-02 15:04:05"),
+		})
+	}
 }

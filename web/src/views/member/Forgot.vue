@@ -59,7 +59,7 @@ async function submitReset() {
 </script>
 
 <template>
-  <div class="login-page admin">
+  <div class="login-page admin" data-kb-scroll>
     <div class="login-grid">
       <aside class="login-side">
         <div class="brand-head">
@@ -84,7 +84,7 @@ async function submitReset() {
           </div>
           <div v-if="err" class="login-err">{{ err }}</div>
           <button class="btn pri block" type="submit" :disabled="busy">{{ busy ? '查询中…' : '下一步 →' }}</button>
-          <p class="login-note"><router-link to="/login">返回登录</router-link></p>
+          <p class="login-note"><router-link to="/a/login">返回登录</router-link></p>
         </form>
 
         <form v-else-if="step === 'answers'" class="login-card" @submit.prevent="submitReset">
@@ -108,14 +108,14 @@ async function submitReset() {
           <p class="login-note">
             <button type="button" class="forgot-link" @click="step = 'account'; err = ''">← 换个账号</button>
             <span class="forgot-sep">·</span>
-            <router-link to="/login">返回登录</router-link>
+            <router-link to="/a/login">返回登录</router-link>
           </p>
         </form>
 
         <div v-else class="login-card">
           <div class="login-card-h"><b>密码已重置</b><span>完成</span></div>
           <p class="login-note" style="text-align:left;margin:0 0 12px">请用新密码登录管理员账号。</p>
-          <router-link class="btn pri block" to="/login">返回登录 →</router-link>
+          <router-link class="btn pri block" to="/a/login">返回登录 →</router-link>
         </div>
 
         <div class="login-tools">

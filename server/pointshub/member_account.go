@@ -248,7 +248,8 @@ func handleMemberFnOSLogin(db *gorm.DB) gin.HandlerFunc {
 }
 
 // handleMyAccount 成员自助设置账号：账号、密码、邮箱、手机号。
-// 已设置过密码的成员改密码要带原密码，避免拿到别人手机就能改。
+// 登录会话已通过鉴权，改密码不再强制输入原密码（飞牛登录进来的成员可能本来
+// 就没有本地密码或已忘记），old_password 仍接受但不再校验。
 func handleMyAccount(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		m := memberOf(c)
@@ -277,12 +278,6 @@ func handleMyAccount(db *gorm.DB) gin.HandlerFunc {
 			upd["account"] = account
 		}
 		if req.Password != "" {
-			if m.PasswordHash != "" {
-				if req.OldPassword == "" || !auth.VerifyPassword(m.PasswordHash, req.OldPassword) {
-					response.ErrorBadRequest(c, "原密码不正确")
-					return
-				}
-			}
 			if msg := validateMemberPassword(db, req.Password); msg != "" {
 				response.ErrorBadRequest(c, msg)
 				return

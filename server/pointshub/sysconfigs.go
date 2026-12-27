@@ -3,6 +3,7 @@ package pointshub
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/TechFunWay/fungo/core/audit"
 	"strconv"
 	"strings"
 	"time"
@@ -147,6 +148,10 @@ func handleSystemConfigsUpdate(db *gorm.DB) gin.HandlerFunc {
 		}
 		type pair struct{ key, value string }
 		pending := make([]pair, 0, len(req.Items))
+		changedKeys := make([]string, 0, len(req.Items))
+		for _, item := range req.Items {
+			changedKeys = append(changedKeys, item.Key)
+		}
 		var termsToSync map[string]string
 		for _, item := range req.Items {
 			switch item.Key {
@@ -258,6 +263,7 @@ func handleSystemConfigsUpdate(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorInternal(c, "保存系统配置失败")
 			return
 		}
+		audit.Log(db, c, "pointshub_system_config_update", "config", 0, "修改系统配置："+strings.Join(changedKeys, "、"))
 		response.Success(c, systemConfigView(db))
 	}
 }
@@ -379,6 +385,11 @@ func handleAdminBusinessConfigs(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorBadRequest(c, "保存失败："+err.Error())
 			return
 		}
+		keys := make([]string, 0, len(req.Items))
+		for _, item := range req.Items {
+			keys = append(keys, item.Key)
+		}
+		audit.Log(db, c, "pointshub_config_update", "config", 0, "修改业务配置："+strings.Join(keys, "、"))
 		response.Success(c, gin.H{"ok": true})
 	}
 }

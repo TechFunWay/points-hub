@@ -1,7 +1,7 @@
 {
   "appname": "techfunway-points-hub",
   "display_name": "积分管家",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "desc": "面向工厂班组与会员运营的通用积分与激励平台：成员档案与分组、积分奖惩与流水、扫码带出成员、统一登录与飞牛授权登录、外观偏好与安全问题找回密码、兑换审核与兑换二维码核销、成员端积分商城、全员积分排行榜与查询码轻入口。",
   "author": "TechFunWay",
   "website": "https://techfunway.wycto.cn",
@@ -12,7 +12,7 @@
     "tag_prefix": "techfunway-points-hub"
   },
   "fnos": {
-    "os_min_version": "1.0.0",
+    "os_min_version": "1.1.3100",
     "service_port": 8915,
     "ctl_stop": true,
     "checkport": false,

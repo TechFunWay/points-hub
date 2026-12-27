@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/TechFunWay/fungo/core/audit"
 	"github.com/TechFunWay/fungo/core/response"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -122,6 +123,10 @@ func importRows(db *gorm.DB, c *gin.Context, r io.Reader) {
 			response.ErrorInternal(c, "导入失败")
 			return
 		}
+	}
+	if okCount > 0 || failed > 0 {
+		audit.Log(db, c, "pointshub_member_import", "member", 0,
+			fmt.Sprintf("导入成员：成功 %d 人，失败/跳过 %d 人", okCount, failed))
 	}
 	// 前端「导入结果」弹窗读 errors[].{line,message}；failures 是早期字段，保留兼容。
 	errItems := make([]gin.H, 0, len(fails))

@@ -19,6 +19,10 @@ const actionsCol = computed(() => props.columns.find((c) => c.role === 'actions'
 const metaCols = computed(() => props.columns.filter((c) =>
   c !== titleCol.value && c !== statusCol.value && c !== actionsCol.value && c.mobile !== 'hide'));
 
+function alignOf(col) {
+  return col.role === 'actions' ? 'center' : (col.align || '');
+}
+
 function keyOf(row, i) {
   if (typeof props.rowKey === 'function') return props.rowKey(row);
   return row[props.rowKey] != null ? row[props.rowKey] : i;
@@ -29,11 +33,11 @@ function keyOf(row, i) {
   <div class="dl">
     <table class="table dl-table">
       <thead>
-        <tr><th v-for="c in columns" :key="c.key" :style="{ width: c.width, textAlign: c.align || '' }">{{ c.label }}</th></tr>
+        <tr><th v-for="c in columns" :key="c.key" :class="[c.role === 'actions' ? 'dl-act' : '']" :style="{ width: c.role === 'actions' ? (c.width || '1%') : c.width, textAlign: alignOf(c) }">{{ c.label }}</th></tr>
       </thead>
       <tbody>
         <tr v-for="(row, i) in rows" :key="keyOf(row, i)">
-          <td v-for="c in columns" :key="c.key" :class="[c.class, c.role === 'actions' ? 'dl-act' : '']" :style="{ textAlign: c.align || '' }">
+          <td v-for="c in columns" :key="c.key" :class="[c.class, c.role === 'actions' ? 'dl-act' : '']" :style="{ textAlign: alignOf(c) }">
             <slot :name="'cell-' + c.key" :row="row" :index="i">{{ row[c.key] }}</slot>
           </td>
         </tr>
@@ -44,6 +48,9 @@ function keyOf(row, i) {
 
     <div class="dl-cards">
       <article v-for="(row, i) in rows" :key="keyOf(row, i)" class="dl-card">
+        <div v-if="$slots['mobile-cover']" class="dl-cover">
+          <slot name="mobile-cover" :row="row" :index="i" :mobile="true" />
+        </div>
         <div class="dl-head">
           <slot name="mobile-title" :row="row" :index="i" :mobile="true">
             <div class="dl-title"><b>{{ row[titleCol.key] }}</b></div>

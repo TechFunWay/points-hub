@@ -77,7 +77,7 @@ v0.4.0 覆盖 v0.3.0 以来全部用户可感知变更（逐提交核对）：
 - **Gitee**：从 GitHub 本地仓库经 SSH 推 main 与 tag v0.4.0；文本发行版 id 1473753（无上传安装包，下载链接指向 GitHub Release）。
 - **Docker Hub**：`techfunways/points-hub:v0.4.0` 与 `:latest` 推送成功，digest `sha256:da391dd76d55c667b24bd1deeb4ea605ffe20743bc66dd68287f9af0afa8fb1a`，raw manifest 架构 amd64 + arm64 均在；本地删除两个 tag 后从 Docker Hub 拉回起容器：/api/version 0.4.0 / buildTime 17:18:47 / gitCommit 858ee25，首页 200；hub tag 列表含 latest、v0.4.0。
 - **门户站**：techfunway-web 提交 `96b22b0`（更新(门户站点)：积分管家同步 v0.4.0 兑换二维码核销与积分排行榜）：版本徽章 v0.4.0、更新日志 v0.4.0、安装示例与下载链接、9 张 v0.4.0 截图（含排行榜）、功能卡片。
-- **项目记录**：REQ-QP-20261218-034 已回填。
+- **项目记录**：REQ-QP-20261218-034 与应用档案已回填。
 
 
 ---
@@ -139,4 +139,49 @@ v0.4.0 覆盖 v0.3.0 以来全部用户可感知变更（逐提交核对）：
 
 ### 发版记录（2026-12-20）
 
-- 待验证通过后逐项回填。
+- **Gitea 开发库**：发版提交 `6a481ce31417293a0cf30c25b2e1f41de4344ba4`（发版(积分管家)：v0.4.0（统一登录、外观偏好、备份目录）），annotated tag `v0.4.0`（tag 对象 `9fbe1905615beb1d356acf7b921c5b6075d9a59e`）；main 与 tag 已推 origin 并核对一致。
+- **GitHub 发版库**：从 Gitea HEAD `6a481ce` 同步成树哈希相同的单条提交 `7091c79cb7697138f0de6e5ef4a3b346dea81c3e`（发版：积分管家 v0.4.0（统一登录、外观偏好、备份目录）），annotated tag `v0.4.0`（`e75c0f4570426b3f540b375061897d600cbcf921`）已推；推送前 `scan-public.py` exit 0（29 处软命中均为测试/文档示例，人工确认非真实泄露）。
+- **GitHub Release**：id `489245666`，https://github.com/TechFunWay/points-hub/releases/tag/v0.4.0 ，标题「积分管家 v0.4.0」，非草稿非预发行；10 个附件 uploaded 且大小与本地逐一一致（5 平台包、2 fpk、Docker OCI、`docker-compose.v0.4.0.yml`、`docker-compose.latest.yml`）。
+- **Gitee**：从 GitHub 本地仓库经 SSH 推 main `7091c79` 与 tag `v0.4.0`（SHA 与 GitHub 相同）；Gitee 发行版 id `1481061`，标题「积分管家 v0.4.0」，正文 3109 字符含 10 个 GitHub 下载链接，assets 仅平台自动源码 zip/tar.gz 2 个，无上传附件。
+- **Docker Hub**：`techfunways/points-hub:v0.4.0` 与 `:latest` 均为 digest `sha256:a231fb46244c44d48b65399a02ff468e1bdd5e4d0988206cfbaf6f36f942d8b5`；raw manifest 架构 amd64 + arm64；Hub tags API 有 v0.4.0 与 latest；删除本地标签后从 Hub 拉回两 tag 并分别起 arm64/amd64 容器：`/api/version` 0.4.0 / buildTime `2026-12-20T00:09:50` / gitCommit `d81c055`、首页 200、health ok。
+- **门户站**：techfunway-web 提交 `6ea32acba01817242398ee68689867b3042ae822`（更新(门户站点)：积分管家同步 v0.4.0 统一登录、外观偏好与备份目录），已推 Gitee master；页面版本徽章/下载/镜像 tag/更新日志 v0.4.0，9 张界面截图更新并新增 leaderboard 截图。
+- **发版过程中补记**：先写 GitHub/Gitee Release 说明时正文暂时只有导语（漏了逐条更新文案），随即 PATCH 补全（GitHub 1449 字符、Gitee 3109 字符）；附件不受影响。
+- **项目记录**：需求清单新增 REQ-QP-20261220-042 并回填本轮发版记录；应用档案同步（提交哈希见项目提交记录）。
+
+## 2026-12-21 飞牛应用中心审核驳回修复：os_min_version
+
+- **驳回原文**（用户截图）：x86、ARM 提交包使用统一网关，但原始 manifest 的 os_min_version 均为 1.0.0，低于统一网关要求的 1.1.3100，可能允许不支持该入口的旧系统安装。请将两架构最低系统版本声明提高至 1.1.3100 或更高后重新提交。
+- **根因**：`server/appmanifest.json` 没有 `osMinVersion`，fungo manifest 默认回落 1.0.0；此前发版验收只覆盖网关运行、签名/包结构与功能，没有把「飞牛审核的版本门槛」列进硬件门禁，是我的遗漏。
+- **修复**：appmanifest 增加 `"osMinVersion": "1.1.3100"`；`make gen` 后 `app.json` 的 `fnos.os_min_version`、`fnpack/manifest`（两架构渲染）均为 1.1.3100；`scripts/build-fnpack.sh` 在 manifest 生成后加 awk 硬门禁：低于 1.1.3100 直接构建失败，并提示审核会驳回。
+- **重打验证**：重打两枚签名 fpk 并解包核对：`version=0.4.0`、`os_min_version=1.1.3100`、platform x86/arm 正确；两包 checksum_files=20 全对、证书摘要 68835a1c… 一致、app.tgz 同含 www 与 ui。新哈希：x86 `d0f3a52238362f9c1ba4fd4bbf526d981f131140216c94aa7070e17c660584f6`（25386228 字节）、arm64 `3a677e2f0b9794cf6748dc2fd7bd7ddc4b43842d7542014d25255e5200c45466`（23575547 字节）。SHA256SUMS 已重生成 8 项全 OK。
+- **影响范围**：只改 appmanifest 元数据与 fpk 构建门禁，不改运行时代码；本机 8915、解包 macOS、151 x86、30 ARM、Docker 双架构在 v0.4.0 已通过的功能验证仍然有效；审核时用重打的 fpk 替换预览版本即可（版本号仍 0.4.0）。
+
+## 2026-12-21 全新安装不再预置演示数据
+
+- **用户反馈**：新安装飞牛安装包，第一次注册后库里已有成员、礼品、积分流水等数据。
+- **根因**：`server/pointshub/app.go` 的 Migrate 无条件调用 `seedDemoData(db)`（`server/pointshub/seed.go`）：空库首次启动时自动种 3 个演示成员（A001 张三 / A002 李梅 / A003 王强，口令 12345678）、3 个演示礼品和 8 条近 7 天流水。它在首次注册**之前**就写进库，和注册无关——所以注册完就看到了。
+- **修复**：移除 Migrate 的 `seedDemoData(db)` 调用并删除 `seed.go`；新增 `server/pointshub/fresh_install_test.go`：新库跑完 `database.AutoMigrate` + `apps.MigrateAll` 后 members / rewards / ledgers / reward_stock_logs / redemptions / users 全部为 0。
+- **验证**：`go test -count=1 ./...` 通过（含新测试）；本机 8915 用全新数据目录起服务，`/api/auth/setup-required` → true，`POST /api/auth/register` 建首个超管成功，登录后 `admin/members`、`admin/rewards`、`admin/ledger` 的 total 与 items 全为 0。
+- **重新打包**：CHANGELOG v0.4.0 增加「【修复】全新安装首次注册后不再预置演示成员（张三等）、演示礼品和演示积分流水，空白实例从零开始。」→ make gen 更新 manifest changelog → 重打两枚 fpk（os_min_version 仍 1.1.3100）：x86 `0b6f0f2cb03412fcfae2f11ca4eef4cd27e45d8c4c59de0ee7422e357d4f43d6`（25383088 字节）、arm64 `12fdee4fc00e959448b73d6ea9b18c00b19cdfb3e1565cb1b4fe29cbec215032`（23572743 字节）；内部 20 个 checksum 全对，SHA256SUMS 已重生成。
+- **说明**：已经跑过旧包的库，演示数据不会被自动删除（无法与真实数据可靠区分）；要得到干净实例，用新包重新初始化，或管理员在后台手动删除那 3 个成员（连同流水）、3 个礼品与相关流水。
+
+## 2026-12-21 22:00 v0.4.0 发行版安装包全套重打并重新上传（最终）
+
+- **触发**：用户「发行版的安装包也重新打了上传」。把 v0.4.0 的整个发行版安装包按 `os_min_version=1.1.3100` 与「首装不预置演示数据」两处修复重打，并替换 GitHub Release 附件、同步发行说明与 Docker Hub。
+- **三平台 5 包**：从 HEAD `8d67207` 跑 `scripts/build-all.sh` 重打；解包二进制逐个核对 `gitCommit=8d67207`、`buildTime=2026-12-21T21:54:40`。
+- **双 fpk**：`build-fnpack.sh both` 重打；解包两架构 manifest 均 `version=0.4.0`、`os_min_version=1.1.3100`、changelog 含「全新安装首次注册后不再预置演示成员」；20 个内部 checksum 全对。
+- **Docker**：`build-docker-multi.sh` 重打（Go 模块下载直连 proxy.golang.org 超时，临时用 `GOPROXY=https://goproxy.cn,direct` 后成功，Dockerfile 已还原）；docker load/save 写回 manifest.json，final index `sha256:e43a0e8ae5c73d6cbc5939966a42c5131c63e2f9f9c56fd434386859277e0a2b`，amd64 + arm64；运行 `/api/version` 为 `buildTime 2026-12-21T22:00:15`、`gitCommit 8d67207`，fresh 注册后 members/rewards/ledger 均 0。
+- **SHA256SUMS（8 项全 OK，最终）**：
+```
+1c937f15df7d5274aa79bc2282bc372b2aff2765a8898ea71c073a4d2b2fe854  techfunway-points-hub-v0.4.0-linux-amd64.tar.gz
+0d0103e8acc045a4761fded147e9edff0afb5b7819aae0c29dd10277dbf11fd8  techfunway-points-hub-v0.4.0-linux-arm64.tar.gz
+29a1f71988916bed6028b55f43dda3362d92ff11b36f80050f23b12ec83fba04  techfunway-points-hub-v0.4.0-macos-amd64.tar.gz
+f133d9d6989f7e9be35b749db1dffdaacbc1ca76f364bc29dffa05c60b7a8bfe  techfunway-points-hub-v0.4.0-macos-arm64.tar.gz
+4fb19b5b741fa42df32900c758850dfb6696e19f5844296b7f6ea79487423944  techfunway-points-hub-v0.4.0-windows-amd64.zip
+1d4556d47a46fe22ced3ed23a2d52b861a2997e9baf2bb4aa769fa4e7430d80f  techfunway-points-hub_v0.4.0_arm64.fpk
+9c165b9eed0003c13ce6cce4f532c85ed9695b6cd7ea40a73aad6c3e7aec8dbd  techfunway-points-hub_v0.4.0_x86.fpk
+a98f254dd1b376f55c5228d7ace4fd9d4f848f4c5febe43db0d85467adaa4206  techfunway-points-hub-v0.4.0-docker-multiarch.oci.tar
+```
+- **GitHub Release 489245666**：删除旧附件后重新上传 5 包 + 2 fpk + OCI 共 8 个，2 个 compose 保留 → 10 个附件；API 返回的 size 与 sha256 digest 与本地 8 个文件逐一一致；正文 PATCH 为 1501 字符，含本轮新增的「全新安装…不再预置演示成员」条目。此前旧哈希已被本节最终哈希取代。
+- **Gitee 1481061**：正文 PATCH 为 3161 字符（仍零上传附件、10 个下载链接指向 GitHub）。
+- **Docker Hub**：本机到 Docker Hub 不通（DNS/直连 timeout，7897 代理已不在听），临时用 GitHub Actions run 50819230247 推两 tag 成功；随后 run 50819971915 用 Hub tags API 核对 `v0.4.0` 与 `latest` 均 digest e43a0e8…（images amd64+arm64），并从 Hub pull 两架构、起 amd64 容器验证 `/api/version` 0.4.0 / 22:00:15 / 8d67207、fresh 注册后三表 0。临时分支已删、Action secrets 已删、残留 workflow 记录已禁用。

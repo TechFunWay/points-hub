@@ -2,6 +2,7 @@ package pointshub
 
 import (
 	"errors"
+	"github.com/TechFunWay/fungo/core/audit"
 	"net"
 	"strconv"
 	"strings"
@@ -126,9 +127,31 @@ func handleDonateSupport(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
-// handleAdminUpload 权益图片上传：只收 2MB 内的 JPEG/PNG/GIF/WebP，返回 /uploads/... 相对地址。
+// 权益图片上传限制：手机原图常见 3–15MB，上限放到 20MB 并在服务端自动压缩；
+// 前端会先压一遍，服务端兜底保证任意入口上传的大图都被缩到合理尺寸。
+const (
+	rewardImageUploadMaxBytes = 20 << 20
+	rewardImageCompressEdge   = 2048
+	rewardImageCompressQual   = 82
+)
+
+func rewardUploadOptions() upload.Options {
+	return upload.Options{
+		MaxSize:       rewardImageUploadMaxBytes,
+		Profile:       upload.ProfileImage,
+		ImageCompress: true,
+		ImageQuality:  rewardImageCompressQual,
+		ImageMaxEdge:  rewardImageCompressEdge,
+	}
+}
+
+func rewardUploadHandler(uploadDir string) gin.HandlerFunc {
+	return upload.HandleFileUpload(uploadDir, rewardUploadOptions())
+}
+
+// handleAdminUpload 权益图片上传：收 20MB 内的 JPEG/PNG/GIF/WebP，自动压缩大图后返回 /uploads/... 相对地址。
 func handleAdminUpload() gin.HandlerFunc {
-	return upload.HandleFileUpload(config.C.UploadDir, upload.Options{MaxSize: 2 << 20, Profile: upload.ProfileImage})
+	return rewardUploadHandler(config.C.UploadDir)
 }
 
 // ---- 跨库迁移（管理端界面版） ----
@@ -322,6 +345,7 @@ func handleMigrateRun(db *gorm.DB) gin.HandlerFunc {
 			}
 			results = append(results, gin.H{"table": t.Table, "rows": t.Copied, "status": status, "message": message})
 		}
+		audit.Log(db, c, "pointshub_migrate_run", "system", 0, "执行数据库迁移到 "+plan.TargetDriver)
 		response.Success(c, gin.H{
 			"target":           plan.TargetDriver,
 			"results":          results,

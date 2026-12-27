@@ -2,7 +2,7 @@
 
 > 前置阅读：[需求规格](quality-points-requirements.md)、[方案设计](quality-points-design.md)、[详细设计](quality-points-detail-design.md)、[业务配置模块](quality-points-business-config.md)、[模板手册](quality-points-templates.md)、[需求符合性检查表](quality-points-requirement-audit.md)、[原型与界面设计](quality-points-prototype-ui.md)。
 > 本文按软件工程流程定义测试策略、环境夹具、分层用例与发布门禁；用例编号 `TC-<模块>-<序号>`。
-> 发布验收顺序：本机真实点击 → 双飞牛实机 → 本机 Docker → GitHub 发行版，顺序不可颠倒。
+> 家族硬约束：本机 8915 真实点击 → 151 x86 / 30 ARM 双飞牛 → 本机 Docker → GitHub 发行版，顺序不可颠倒。
 
 ## 一、测试目的与范围
 
@@ -22,7 +22,7 @@
 
 ## 三、环境与夹具
 
-- 本机 8915：临时数据目录（不占 9915 日常实例），`-disable-stats`；无头浏览器使用安全启动器启动（`--use-mock-keychain --password-store=basic`、独立 `--user-data-dir`、`HOME=<真实家目录>`、`connectOverCDP`）。
+- 本机 8915：临时数据目录（不占 9915 日常实例），`-disable-stats`；无头浏览器按项目统一的浏览器安全启动方式启动（`--use-mock-keychain --password-store=basic`、独立 `--user-data-dir`、`HOME=<真实家目录>`、`connectOverCDP`）。
 - 固定夹具：超管 admin；管理员 manager；成员 M1（factory 模板，工号 A001，查询码 123456）、M2（负分 -5）、M3（停用）；权益 R1（实物，库存 10，10 分）、R2（券码，stock=NULL，5 分）。
 - 三套模板各起一个干净库：factory-quality / member-points / enterprise-welfare。
 - 飞牛：151（x86）、30（ARM），凭据读 `credentials.md`，不向用户索要。
@@ -164,6 +164,6 @@
 
 - `test-results/`：UT/IT/ST 报告、桌面/手机截图、导出的 CSV 样本。
 - `tmp/`（应用仓库）：一次性 e2e 脚本与临时数据，不入库。
-- 长期结论回填到需求记录的验收证据栏与 [符合性检查表](quality-points-requirement-audit.md)。
-- 问题与经验按「现象、触发条件、根因、正确做法、怎么验」记录。
+- 长期结论回填到项目需求清单的验收证据栏与 [符合性检查表](quality-points-requirement-audit.md)。
+- 常见问题按「现象、触发条件、根因、正确做法、怎么验」记录。
 

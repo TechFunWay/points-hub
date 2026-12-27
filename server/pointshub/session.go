@@ -16,7 +16,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Code 是应用自定义业务码（1001-1099 归底座，应用从 2001 起）。
+// Code 是应用自定义业务码（1001-1099 归底座，应用从 2001 起，见统一接口错误码约定）。
 const (
 	CodeMemberLocked      = 2001
 	CodeMemberBadCred     = 2002
@@ -25,6 +25,7 @@ const (
 	CodeStockNotEnough    = 2005
 	CodeRedemptionHandled = 2006
 	CodeCaptchaInvalid    = 2007
+	CodeLedgerUndoBlocked = 2008
 )
 
 func itoa(v int) string { return strconv.Itoa(v) }

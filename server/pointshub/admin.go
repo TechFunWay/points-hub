@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TechFunWay/fungo/core/audit"
 	"github.com/TechFunWay/fungo/core/auth"
 	"github.com/TechFunWay/fungo/core/database"
 	"github.com/TechFunWay/fungo/core/model"
@@ -49,8 +50,8 @@ var permDefs = []permDef{
 	{Key: "redemption.review", Name: "审核与发放兑换"},
 	{Key: "reward.manage", Name: "维护权益与库存"},
 	{Key: "config.edit", Name: "修改业务配置与模板"},
-	{Key: "backup.manage", Name: "备份与恢复"},
 	{Key: "system.manage", Name: "管理员与数据库迁移"},
+	{Key: "audit.view", Name: "查看审计记录"},
 }
 
 func knownPerm(key string) bool {
@@ -60,6 +61,50 @@ func knownPerm(key string) bool {
 		}
 	}
 	return false
+}
+
+// retiredAdminPerm 返回已收回、不再允许授予普通管理员的权限。
+// backup.manage 自 2026-12-27 起只属于超级管理员，升级时从旧管理员资料里清掉。
+func retiredAdminPerm(key string) bool {
+	return key == "backup.manage"
+}
+
+// stripRetiredAdminPerms 清理历史管理员资料里已收回的权限，避免升级后仍显示/残留。
+func stripRetiredAdminPerms(db *gorm.DB) error {
+	var profiles []AdminProfile
+	if err := db.Find(&profiles).Error; err != nil {
+		return err
+	}
+	for i := range profiles {
+		old := permsOf(profiles[i])
+		next := make([]string, 0, len(old))
+		changed := false
+		for _, k := range old {
+			if retiredAdminPerm(k) {
+				changed = true
+				continue
+			}
+			next = append(next, k)
+		}
+		if !changed {
+			continue
+		}
+		b, _ := json.Marshal(next)
+		if err := db.Model(&AdminProfile{}).Where("user_id = ?", profiles[i].UserID).Update("perms_json", string(b)).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// requireBackupSuperAdmin 备份与恢复仅超级管理员可用，必须挂在 requireAdmin 之后。
+func requireBackupSuperAdmin(c *gin.Context) {
+	if c.GetString("role") != "super" {
+		response.ErrorForbidden(c, "只有超级管理员可以使用备份与恢复功能")
+		c.Abort()
+		return
+	}
+	c.Next()
 }
 
 // hasAdminProfile 判断某个底座账号是不是本应用创建的管理员。
@@ -162,7 +207,13 @@ func currentAdmin(c *gin.Context, db *gorm.DB) (*database.User, AdminProfile, bo
 func adminUserView(db *gorm.DB, u *database.User) gin.H {
 	p := ensureProfile(db, u)
 	role := "admin"
-	perms := permsOf(p)
+	rawPerms := permsOf(p)
+	perms := make([]string, 0, len(rawPerms))
+	for _, k := range rawPerms {
+		if !retiredAdminPerm(k) {
+			perms = append(perms, k)
+		}
+	}
 	name := p.Name
 	if isSuperAdminUser(u) {
 		role = "super"
@@ -222,6 +273,7 @@ func handleAdminProfileAccount(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorBadRequest(c, err.Error())
 			return
 		}
+		audit.Log(db, c, "pointshub_admin_account_update", "admin_user", u.ID, "修改本人本地账号登录信息")
 		response.Success(c, result)
 	}
 }
@@ -238,6 +290,10 @@ func handleAdminProfile(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
+// handleAdminPassword 是登录后的自助修改密码：当前会话已通过登录鉴权，
+// 不再要求输入旧密码——飞牛授权登录的账号可能根本没有设置过本地密码或早已忘记，
+// 强制旧密码会把这类账号锁在「有本地密码但改不了」的死结里。old_password 字段
+// 仍允许传（兼容旧客户端），但不再校验。
 func handleAdminPassword(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		u, _, ok := currentAdmin(c, db)
@@ -253,16 +309,8 @@ func handleAdminPassword(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		min := sysInt(db, "admin_password_min_length", 6)
-		if u.Password == "" || !auth.VerifyPassword(u.Password, req.OldPassword) {
-			response.ErrorBadRequest(c, "当前密码不正确")
-			return
-		}
 		if !validPassword(req.NewPassword, min) {
 			response.ErrorBadRequest(c, "新密码至少 "+itoa(min)+" 位")
-			return
-		}
-		if req.NewPassword == req.OldPassword {
-			response.ErrorBadRequest(c, "新密码不能与当前密码相同")
 			return
 		}
 		hash, err := auth.HashPassword(req.NewPassword)
@@ -275,6 +323,7 @@ func handleAdminPassword(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorInternal(c, "修改失败，请重试")
 			return
 		}
+		audit.Log(db, c, "pointshub_admin_password", "admin_user", u.ID, "修改本人登录密码")
 		response.Success(c, gin.H{"ok": true})
 	}
 }
@@ -381,6 +430,8 @@ func handleCreateAdminUser(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorInternal(c, "创建失败，请重试")
 			return
 		}
+		audit.Log(db, c, "pointshub_user_create", "admin_user", u.ID,
+			fmt.Sprintf("新增管理员 %s（%s），权限：%s", name, username, strings.Join(req.Perms, "、")))
 		response.Success(c, adminUserView(db, &u))
 	}
 }
@@ -413,10 +464,12 @@ func handleUpdateAdminUser(db *gorm.DB) gin.HandlerFunc {
 		if !requireSuperAdmin(c) {
 			return
 		}
-		u, _, ok := findAdminUser(db, c)
+		u, oldProfile, ok := findAdminUser(db, c)
 		if !ok {
 			return
 		}
+		oldName, oldPerms := oldProfile.Name, permsOf(oldProfile)
+		oldStatus := u.Status
 		var req struct {
 			Name   *string   `json:"name"`
 			Perms  *[]string `json:"perms"`
@@ -462,6 +515,35 @@ func handleUpdateAdminUser(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		db.First(u, u.ID)
+		changes := []string{}
+		if req.Name != nil && strings.TrimSpace(*req.Name) != "" && strings.TrimSpace(*req.Name) != oldName {
+			changes = append(changes, fmt.Sprintf("姓名：%s → %s", oldName, strings.TrimSpace(*req.Name)))
+		}
+		if req.Perms != nil {
+			newPerms := *req.Perms
+			if strings.Join(oldPerms, "、") != strings.Join(newPerms, "、") {
+				changes = append(changes, fmt.Sprintf("权限：%s → %s", strings.Join(oldPerms, "、"), strings.Join(newPerms, "、")))
+			}
+		}
+		if req.Status != nil && (*req.Status == "active" || *req.Status == "disabled") {
+			newStatus := 0
+			if *req.Status == "active" {
+				newStatus = 1
+			}
+			if newStatus != oldStatus {
+				label := func(v int) string {
+					if v == 1 {
+						return "正常"
+					}
+					return "停用"
+				}
+				changes = append(changes, fmt.Sprintf("状态：%s → %s", label(oldStatus), label(newStatus)))
+			}
+		}
+		if len(changes) > 0 {
+			audit.Log(db, c, "pointshub_user_update", "admin_user", u.ID,
+				fmt.Sprintf("修改管理员 %s（%s）：%s", adminUserView(db, u)["name"], u.Username, strings.Join(changes, "；")))
+		}
 		response.Success(c, adminUserView(db, u))
 	}
 }
@@ -471,7 +553,7 @@ func handleDeleteAdminUser(db *gorm.DB) gin.HandlerFunc {
 		if !requireSuperAdmin(c) {
 			return
 		}
-		u, _, ok := findAdminUser(db, c)
+		u, p, ok := findAdminUser(db, c)
 		if !ok {
 			return
 		}
@@ -492,6 +574,8 @@ func handleDeleteAdminUser(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorInternal(c, "删除失败")
 			return
 		}
+		audit.Log(db, c, "pointshub_user_delete", "admin_user", u.ID,
+			fmt.Sprintf("删除管理员 %s（%s）", p.Name, u.Username))
 		response.Success(c, gin.H{"ok": true})
 	}
 }
@@ -526,6 +610,8 @@ func handleResetAdminPassword(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorInternal(c, "重置失败")
 			return
 		}
+		audit.Log(db, c, "pointshub_user_reset_password", "admin_user", u.ID,
+			fmt.Sprintf("重置管理员 %s 的登录密码", u.Username))
 		response.Success(c, gin.H{"ok": true})
 	}
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """生成 积分管家（points-hub）应用图标：3D 玻璃立体风格。
 
-设计风格：3D 玻璃立体风格；
+设计规范见项目图标设计规范；
 设计源是 design/icon/icon.svg（1024 viewBox，玻璃底板 + 金币堆叠 + 星形徽记）。
 
 输出：

@@ -2,7 +2,7 @@
 import { ref, onMounted } from 'vue';
 import Shell from './Shell.vue';
 import { call } from '../../api.js';
-import { toast, confirmSheet } from '../../ui.js';
+import { toast, toastError, confirmSheet } from '../../ui.js';
 import Icon from '../../components/Icon.vue';
 import { applyTerms } from '../../terms.js';
 
@@ -45,7 +45,7 @@ async function apply(t) {
     applyTerms(t.terms);
     toast('已套用：' + t.name);
     load();
-  } catch (e) { toast(e.message || '套用失败'); } finally { busy.value = ''; }
+  } catch (e) { toastError(e.message || '套用失败'); } finally { busy.value = ''; }
 }
 
 function download(obj, filename) {
@@ -75,7 +75,7 @@ function pickFile(e) {
       preview.value = t;
     } catch (err) {
       previewError.value = '解析失败：' + (err.message || '不是合法 JSON');
-      toast(previewError.value);
+      toastError(previewError.value);
     }
   };
   reader.readAsText(f);
@@ -96,7 +96,7 @@ async function saveTemplate(alsoApply) {
     }
     preview.value = null;
     load();
-  } catch (e) { toast(e.message || '导入失败'); } finally { busyImport.value = false; }
+  } catch (e) { toastError(e.message || '导入失败'); } finally { busyImport.value = false; }
 }
 </script>
 

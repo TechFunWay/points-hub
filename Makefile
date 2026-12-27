@@ -38,7 +38,7 @@ fnpack: check-meta
 run: build
 	./tmp/$(APP) -port 8915 -data-dir ./data -web-dir ./web/dist -log-console
 # setup：交互式配置向导（监听地址、端口、数据目录、前端目录、上传目录、日志模式…），
-# 实现全在底座 kit/daemon 里，本仓库不写守护代码（规范 app-setup）。
+# 实现全在底座 kit/daemon 里，本仓库不写守护代码（技能 app-setup）。
 setup: build
 	./tmp/$(APP) setup
 start: build

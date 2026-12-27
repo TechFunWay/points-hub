@@ -5,9 +5,9 @@
 //     · 已绑定 → 直接登录
 //     · 未绑定 → 创建应用账号 / 绑定已有账号 / 跳过暂不绑定（受「允许注册」开关限制）
 //   首次安装（无账号）→ 默认是注册页 → 同样支持「使用 NAS 登录」授权后创建超级管理员。
-import { ref, computed, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
-import { call, setAdminToken, setMemberToken, adminToken, MOCK } from '../../api.js';
+import { ref, computed, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { call, setAdminToken, setMemberToken, adminToken, memberToken, MOCK } from '../../api.js';
 import { toast } from '../../ui.js';
 import Icon from '../../components/Icon.vue';
 import LoginFace from '../../components/LoginFace.vue';
@@ -20,6 +20,8 @@ import { onFnOSGateway } from '../../gateway.js';
 import { takeAdminAfterLogin } from '../../utils/afterLogin.js';
 
 const r = useRouter();
+const route = useRoute();
+const isAdminEntry = computed(() => String(route.path || '').startsWith('/a/login'));
 const step = ref('login'); // login | register | unbound
 const busy = ref(false); const err = ref('');
 const u = ref(''); const p = ref('');
@@ -51,8 +53,11 @@ function toggleTheme() { dark.value = !dark.value; setMode(dark.value ? 'dark' :
 onMounted(async () => {
   onGateway.value = onFnOSGateway();
   if (adminToken()) { r.replace(takeAdminAfterLogin()); return; }
+  if (memberToken() && !isAdminEntry.value) { r.replace('/m'); return; }
   const t = await loadLoginSecurity(true);
   if (t) memberLoginMode.value = t.member_login_mode || 'account_password';
+  // 查询码模式下默认根路径属于成员端，直接进查询码页面；管理端 /a/login 仍显示管理员登录。
+  if (!isAdminEntry.value && memberLoginMode.value === 'query_code') { r.replace('/q'); return; }
   try {
     const d = await call('/auth/setup-required', { quiet: true });
     setupRequired.value = !!(d && d.setup_required);
@@ -78,11 +83,15 @@ const moodLine = computed(() => ({
 }[mood.value]));
 
 const isQueryMode = computed(() => memberLoginMode.value === 'query_code');
+const isAdminPortal = computed(() => isAdminEntry.value || isQueryMode.value);
+watch(() => route.path, () => {
+  if (!isAdminEntry.value && memberLoginMode.value === 'query_code') r.replace('/q');
+});
 const isEmployee = computed(() => memberLoginMode.value === 'employee_password');
-const loginTitle = computed(() => (isQueryMode.value ? '管理员登录' : '登录'));
+const loginTitle = computed(() => (isAdminPortal.value ? '管理员登录' : '登录'));
 const unboundIsAdmin = computed(() => !!(unbound.value && unbound.value.fnos_is_admin));
-const accountLabel = computed(() => (isEmployee.value ? '工号 / 管理员账号' : '账号'));
-const accountPlaceholder = computed(() => (isQueryMode.value ? '管理员账号 / 邮箱 / 手机号' : (isEmployee.value ? '工号，或管理员账号 / 邮箱 / 手机号' : '账号 / 邮箱 / 手机号（成员可用编号）')));
+const accountLabel = computed(() => (isAdminEntry.value ? '管理员账号' : (isEmployee.value ? '工号 / 管理员账号' : '账号')));
+const accountPlaceholder = computed(() => (isAdminPortal.value ? '管理员账号 / 邮箱 / 手机号' : (isEmployee.value ? '工号 / 账号 / 邮箱 / 手机号' : '账号 / 邮箱 / 手机号（成员可用编号）')));
 
 async function submitLogin() {
   if (busy.value) return;
@@ -284,14 +293,14 @@ async function finishFnos(d) {
 </script>
 
 <template>
-  <div class="login-page admin">
+  <div class="login-page admin" data-kb-scroll>
     <div class="login-grid">
       <aside class="login-side">
         <div class="brand-head">
           <div class="logo"><Icon name="cube" /></div>
           <div class="brand-copy">
             <h1>{{ siteName }}</h1>
-            <p class="login-tag">{{ isQueryMode ? '管理员账号登录' : '通用积分与激励平台' }}</p>
+            <p class="login-tag">{{ isAdminPortal ? '管理员账号登录' : '通用积分与激励平台' }}</p>
           </div>
         </div>
         <div class="face-line">
@@ -303,7 +312,7 @@ async function finishFnos(d) {
       <main class="login-main">
         <!-- 登录 -->
         <form v-if="step === 'login'" class="login-card" :class="{ shake }" @submit.prevent="submitLogin">
-          <div class="login-card-h"><b>{{ loginTitle }}</b><span>{{ isEmployee ? '工号 + 密码' : '账号 + 密码' }}</span></div>
+          <div class="login-card-h"><b>{{ loginTitle }}</b><span>{{ isEmployee && !isAdminEntry ? '工号 + 密码' : '账号 + 密码' }}</span></div>
           <div class="fld">
             <label>{{ accountLabel }}</label>
             <input v-model="u" autocomplete="username" :placeholder="accountPlaceholder"

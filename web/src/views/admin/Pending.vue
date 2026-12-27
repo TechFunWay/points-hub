@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { call, setAdminToken, serverLogout } from '../../api.js';
+import { clearAdminProfileCache } from '../../utils/adminProfile.js';
 
 const r = useRouter();
 const busy = ref(false);
@@ -17,8 +18,9 @@ async function retry() {
 
 async function logout() {
   await serverLogout();
+  clearAdminProfileCache();
   setAdminToken('');
-  r.replace('/login');
+  r.replace('/a/login');
 }
 </script>
 

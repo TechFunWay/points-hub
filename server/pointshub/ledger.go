@@ -1,10 +1,13 @@
 package pointshub
 
 import (
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/TechFunWay/fungo/core/audit"
 	"github.com/TechFunWay/fungo/core/businessconfig"
 	"github.com/TechFunWay/fungo/core/eventbus"
 	"github.com/TechFunWay/fungo/core/response"
@@ -91,6 +94,11 @@ func handleCreateLedger(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		publishLedgerAdded(m.ID, delta, category)
+		detail := fmt.Sprintf("为 %s 录入 %+d 分（%s）", memberAuditLabel(&m), delta, category)
+		if row.Reason != "" {
+			detail += "，原因：" + row.Reason
+		}
+		audit.Log(db, c, "pointshub_ledger_create", "ledger", row.ID, detail)
 		response.Success(c, gin.H{"row": row, "balance": balanceOf(db, m.ID)})
 	}
 }
@@ -200,6 +208,10 @@ func handleBatchCreateLedger(db *gorm.DB) gin.HandlerFunc {
 				publishLedgerAdded(rows[i].MemberID, rows[i].Delta, rows[i].Category)
 			}
 		}
+		if len(rows) > 0 {
+			audit.Log(db, c, "pointshub_ledger_batch", "ledger", 0,
+				fmt.Sprintf("批量录入积分：成功 %d 条，失败 %d 条", len(rows), len(failed)))
+		}
 		response.Success(c, gin.H{"success": len(rows), "failed": failed})
 	}
 }
@@ -230,6 +242,92 @@ func handleScanLedger(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		response.Success(c, memberView(&m, balanceOf(db, m.ID)))
+	}
+}
+
+var errLedgerUndoMissing = errors.New("ledger missing")
+var errLedgerUndoBlocked = errors.New("ledger undo blocked")
+
+// ledgerUndoBlockReason 判断一条流水能否在积分录入列表里直接撤销。
+// 兑换产生的流水关联兑换单、库存与冻结/返还流程，必须走兑换审核，不能单删流水。
+func ledgerUndoBlockReason(l *Ledger) string {
+	if l.RedemptionID != nil || strings.HasPrefix(strings.ToLower(strings.TrimSpace(l.Source)), "redeem") {
+		return "该记录来自礼品兑换，关系到兑换单和礼品库存，不能直接撤销；请到「兑换审核」里处理对应兑换单"
+	}
+	switch strings.TrimSpace(l.Source) {
+	case "admin_manual", "admin_scan", "import":
+		return ""
+	default:
+		return "该记录来源不支持直接撤销"
+	}
+}
+
+// handleUndoLedger 撤销一条录错的积分流水：软删除原记录，余额/榜单/统计按流水实时重算。
+// 校验：兑换关联流水不可撤销；撤销后余额会变负且不允许负分时拦截并提示先处理关联兑换。
+func handleUndoLedger(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := uint(utils.Atoi(c.Param("id"), 0))
+		if id == 0 {
+			response.ErrorBadRequest(c, "无效的流水编号")
+			return
+		}
+		var result gin.H
+		var undoMember, undoCategory string
+		var undoDelta, undoBalance int
+		err := db.Transaction(func(tx *gorm.DB) error {
+			var l Ledger
+			if err := tx.First(&l, id).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return errLedgerUndoMissing
+				}
+				return err
+			}
+			if reason := ledgerUndoBlockReason(&l); reason != "" {
+				c.Set("ledgerUndoMessage", reason)
+				return errLedgerUndoBlocked
+			}
+			var m Member
+			memberName := ""
+			if err := tx.First(&m, l.MemberID).Error; err == nil {
+				memberName = m.Name
+			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			after := balanceOf(tx, l.MemberID) - l.Delta
+			if after < 0 && !businessconfig.Bool(tx, "allow_negative") {
+				c.Set("ledgerUndoMessage", fmt.Sprintf("撤销后该成员余额会变成 %d 分；这笔积分已被使用，且当前配置不允许负分，请先处理相关兑换或到「业务配置」开启允许负分", after))
+				return errLedgerUndoBlocked
+			}
+			res := tx.Delete(&Ledger{}, id)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected != 1 {
+				return errLedgerUndoMissing
+			}
+			undoMember, undoDelta, undoBalance, undoCategory = memberName, l.Delta, after, l.Category
+			result = gin.H{
+				"id": l.ID, "member_id": l.MemberID, "member_name": memberName,
+				"delta": l.Delta, "balance": after,
+			}
+			return nil
+		})
+		if errors.Is(err, errLedgerUndoMissing) {
+			response.ErrorNotFound(c, "该记录不存在或已撤销，请刷新列表")
+			return
+		}
+		if errors.Is(err, errLedgerUndoBlocked) {
+			msg := c.GetString("ledgerUndoMessage")
+			response.Error(c, 422, CodeLedgerUndoBlocked, msg)
+			return
+		}
+		if err != nil {
+			response.ErrorInternal(c, "撤销失败，请重试")
+			return
+		}
+		audit.Log(db, c, "pointshub_ledger_undo", "ledger", id,
+			fmt.Sprintf("撤销积分流水 #%d：%s %+d 分（%s），撤销后余额 %d 分", id, undoMember, undoDelta, undoCategory, undoBalance))
+		response.Success(c, result)
 	}
 }
 
@@ -272,7 +370,7 @@ func ledgerFilters(db *gorm.DB, c *gin.Context) *gorm.DB {
 		q = q.Where("member_id IN (SELECT id FROM pointshub_members WHERE code LIKE ? OR name LIKE ?) OR reason LIKE ? OR tags LIKE ?", like, like, like, like)
 	}
 	if c.Query("negative_members") == "1" {
-		q = q.Where("member_id IN (SELECT member_id FROM pointshub_ledger GROUP BY member_id HAVING COALESCE(SUM(delta),0) < 0)")
+		q = q.Where("member_id IN (SELECT member_id FROM pointshub_ledger WHERE deleted_at IS NULL GROUP BY member_id HAVING COALESCE(SUM(delta),0) < 0)")
 	}
 	// 日期范围按本地自然日：from 含当天 00:00，to 含当天 23:59（用 < 次日 00:00 表达）。
 	if from, ok := parseLedgerTime(c.Query("from")); ok {
@@ -324,11 +422,13 @@ func ledgerViews(db *gorm.DB, rows []Ledger) []gin.H {
 		if tags == nil {
 			tags = []string{}
 		}
+		undoReason := ledgerUndoBlockReason(&r)
 		items = append(items, gin.H{
 			"id": r.ID, "member_id": r.MemberID, "member_name": m.Name, "member_code": m.Code,
 			"delta": r.Delta, "category": r.Category, "reason": r.Reason, "tags": tags,
 			"source": r.Source, "operator_id": r.OperatorID, "operator_name": r.OperatorName,
 			"occurred_at": r.OccurredAt, "created_at": r.CreatedAt,
+			"can_undo": undoReason == "", "undo_reason": undoReason,
 		})
 	}
 	return items

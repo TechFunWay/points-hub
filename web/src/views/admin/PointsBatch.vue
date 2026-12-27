@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import Shell from './Shell.vue';
 import Icon from '../../components/Icon.vue';
 import { call } from '../../api.js';
-import { toast, confirmSheet } from '../../ui.js';
+import { toast, toastError, confirmSheet } from '../../ui.js';
 import { terms } from '../../terms.js';
 
 // 批量录入独立页：按分组把成员加载到可编辑列表，逐人填写分值/分类/备注；
@@ -83,7 +83,7 @@ onMounted(() => { loadMembers(); loadMeta(); });
 function loadRows() {
   const exists = new Set(rows.value.map((r) => r.member_id));
   const added = groupMembers.value.filter((m) => !exists.has(m.id));
-  if (!added.length) return toast('当前范围没有可加载的新成员');
+  if (!added.length) return toastError('当前范围没有可加载的新成员');
   rows.value = [...rows.value, ...added.map((m) => ({
     member_id: m.id,
     name: m.name,
@@ -119,19 +119,19 @@ function setRowReward(r, v) {
 }
 
 function applyAll() {
-  if (!rows.value.length) return toast('请先加载成员');
+  if (!rows.value.length) return toastError('请先加载成员');
   const q = quick.value;
   const picks = [];
   if (q.applyReward) picks.push('类型');
   if (q.applyAmount) {
     const n = Number(q.amount);
-    if (!n || n < 1 || n > 100000) return toast('一键设置的积分需为 1-100000');
+    if (!n || n < 1 || n > 100000) return toastError('一键设置的积分需为 1-100000');
     picks.push('积分');
   }
   if (q.applyCategory) picks.push('分类');
   if (q.applyReason) picks.push('备注');
   if (q.applyTags) picks.push('标签');
-  if (!picks.length) return toast('请先勾选要批量设置的字段');
+  if (!picks.length) return toastError('请先勾选要批量设置的字段');
   // 只覆盖勾选字段，未勾选的保持各行原值（不调 setRowReward，避免切类型连带清空分类）。
   const reasonVal = (q.reason || '').trim();
   rows.value.forEach((r) => {
@@ -148,7 +148,7 @@ function applyAll() {
 function pushTag(tags, raw) {
   const t = (raw || '').trim().replace(/[,，]/g, '');
   if (!t) return false;
-  if (tags.length >= 6) { toast('最多 6 个标签'); return false; }
+  if (tags.length >= 6) { toastError('最多 6 个标签'); return false; }
   if (!tags.includes(t)) tags.push(t);
   return true;
 }
@@ -170,10 +170,10 @@ async function refreshBalances() {
 
 async function submit() {
   const picked = checkedRows.value;
-  if (!picked.length) return toast('请先勾选要录入的成员');
+  if (!picked.length) return toastError('请先勾选要录入的成员');
   for (const r of picked) {
     const n = Number(r.amount);
-    if (!n || n < 1 || n > 100000) return toast(`${r.name} 的分值需为 1-100000`);
+    if (!n || n < 1 || n > 100000) return toastError(`${r.name} 的分值需为 1-100000`);
   }
   busy.value = true;
   try {

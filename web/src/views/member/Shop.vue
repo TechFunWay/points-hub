@@ -5,6 +5,7 @@ import Icon from '../../components/Icon.vue';
 import MemberLayout from './MemberLayout.vue';
 import { toast } from '../../ui.js';
 import { info, loadMemberMe } from './store.js';
+import { assetUrl } from '../../utils/assetUrl.js';
 const items = ref([]); const balance = ref(0); const sel = ref(null); const qty = ref(1); const remark = ref(''); const busy = ref(false);
 const kw = ref(''); const kind = ref('all');
 const kinds = [['all', '全部'], ['physical', '实物'], ['voucher', '券码'], ['entitlement', '权益']];
@@ -43,11 +44,15 @@ async function submit() {
     <div class="pad ggrid">
       <button class="gift" v-for="r in shown" :key="r.id" @click="open(r)" :disabled="!r.can_redeem">
         <div class="gthumb" :style="'--g1:' + thumb(r)[1] + ';--g2:' + thumb(r)[2]">
-          <img v-if="r.image" class="gimg" :src="r.image" :alt="r.name" />
-          <template v-else><span class="gt">{{ r.kind === 'voucher' ? '券码' : (r.kind === 'entitlement' ? '权益' : '实物') }}</span><Icon :name="thumb(r)[0]" style="width:42px;height:42px;color:#fff" /></template>
-          <span class="gt" style="left:auto;right:8px">{{ r.stock == null ? '不限量' : ('库存 ' + r.stock) }}</span>
+          <img v-if="r.image" class="gimg" :src="assetUrl(r.image)" :alt="r.name" />
+          <template v-else><Icon :name="thumb(r)[0]" style="width:42px;height:42px;color:#fff" /></template>
         </div>
-        <div class="gbody"><b>{{ r.name }}</b><div class="gcost num">{{ r.cost }}<small>积分</small></div>
+        <div class="gbody">
+          <div class="gmeta">
+            <span class="gtag">{{ r.kind === 'voucher' ? '券码' : (r.kind === 'entitlement' ? '权益' : '实物') }}</span>
+            <span class="gtag">{{ r.stock == null ? '不限量' : ('库存 ' + r.stock) }}</span>
+          </div>
+          <b>{{ r.name }}</b><div class="gcost num">{{ r.cost }}<small>积分</small></div>
           <span class="btn block sm" :class="r.can_redeem ? 'pri' : ''" :style="r.can_redeem ? '' : 'width:100%;background:var(--card2);color:var(--muted);font-size:calc(11px * var(--font-scale, 1));font-weight:700'" style="width:100%">{{ r.stock === 0 ? '已兑完' : (r.can_redeem ? '立即兑换' : '积分不足') }}</span>
         </div>
       </button>

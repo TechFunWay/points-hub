@@ -42,7 +42,7 @@ LDFLAGS="-X github.com/TechFunWay/fungo/core/version.Version=${VERSION} -X githu
 
 [ -d web ] || { echo "错误：飞牛包必须同时带 www/ 与 ui/ 两套前端，先建 web/ 再打包。" >&2; exit 1; }
 for icon in fnpack/ICON.PNG fnpack/ICON_256.PNG; do
-  [ -f "$icon" ] || { echo "错误：缺 $icon，先按规范 icon-design 渲染图标。" >&2; exit 1; }
+  [ -f "$icon" ] || { echo "错误：缺 $icon，先按技能 icon-design 渲染图标。" >&2; exit 1; }
 done
 
 echo "==> 构建两套前端…"
@@ -76,6 +76,14 @@ build_one() {
   sed "s|^platform.*|platform                   = ${FNOS_PLATFORM}|" fnpack/manifest > "${PACK}/manifest"
   if ! sed -i "" "s|^version.*|version                    = ${VERSION}|" "${PACK}/manifest" 2>/dev/null; then
     sed -i "s|^version.*|version                    = ${VERSION}|" "${PACK}/manifest"
+  fi
+  # 飞牛上架审核 2026-12-21 驳回：统一网关入口要求 os_min_version >= 1.1.3100。
+  # 真源是 server/appmanifest.json 的 osMinVersion；这里做构建期硬门禁，防止再被打回。
+  local osmin
+  osmin=$(awk '$1=="os_min_version"{print $3}' "${PACK}/manifest")
+  if ! awk -v v="${osmin}" 'BEGIN{n=split(v,a,"."); if(n<3) exit 1; exit !(a[1]+0>1 || (a[1]+0==1 && a[2]+0>1) || (a[1]+0==1 && a[2]+0==1 && a[3]+0>=3100))}'; then
+    echo "错误：os_min_version=${osmin} 低于统一网关要求的 1.1.3100，飞牛上架会被审核驳回" >&2
+    return 1
   fi
   find "${PACK}" -name ".DS_Store" -delete
 

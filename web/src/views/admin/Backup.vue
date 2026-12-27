@@ -1,15 +1,16 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import Shell from './Shell.vue';
-import { call, adminToken } from '../../api.js';
-import { toast, confirmSheet } from '../../ui.js';
+import { call, adminToken, apiBase } from '../../api.js';
+import { applyAuthHeader } from '../../gateway.js';
+import { toast, toastError, confirmSheet } from '../../ui.js';
 import Icon from '../../components/Icon.vue';
 import DataList from '../../components/DataList.vue';
 const cols = [
   { key: 'name', label: '文件名', role: 'title' },
   { key: 'size', label: '大小', class: 'num' },
   { key: 'created_at', label: '创建时间' },
-  { key: 'actions', label: '操作', role: 'actions', align: 'right' },
+  { key: 'actions', label: '操作', role: 'actions', align: 'center' },
 ];
 const items = ref([]); const dir = ref(''); const busy = ref(false); const file = ref(null);
 const saving = ref(false);
@@ -57,7 +58,7 @@ const dirTarget = computed(() => (dirChoice.value === CUSTOM_DIR ? dirCustom.val
 const dirDirty = computed(() => !!dirTarget.value && dirTarget.value !== dirInfo.value.dir);
 async function saveDir() {
   const target = dirTarget.value;
-  if (!target) return toast('请选择或填写备份目录');
+  if (!target) return toastError('请选择或填写备份目录');
   dirSaving.value = true;
   try {
     const d = await call('/pointshub/admin/backup-dir', { method: 'PUT', body: { path: target }, admin: true });
@@ -106,7 +107,7 @@ const scheduleSummary = computed(() => {
 });
 async function saveSchedule() {
   const s = sched.value;
-  if (!s.time) return toast('请选择备份时间');
+  if (!s.time) return toastError('请选择备份时间');
   saving.value = true;
   try {
     const res = await call('/pointshub/admin/backups/schedule', { method: 'PUT', body: {
@@ -122,15 +123,36 @@ async function saveSchedule() {
 }
 async function create() { busy.value = true; try { await call('/pointshub/admin/backups', { method: 'POST', body: {}, admin: true }); toast('已创建备份快照'); load(); } catch (e) {} finally { busy.value = false; } }
 async function download(name) {
-  const res = await fetch('/api/pointshub/admin/backups/' + encodeURIComponent(name) + '/download', { headers: { Authorization: 'Bearer ' + adminToken() } });
-  if (!res.ok) return toast('下载失败');
+  // 下载走与 api.js 同一套入口前缀与鉴权头：网关域必须带 /app/<包名> 且用 X-App-Token。
+  const res = await fetch(apiBase() + '/pointshub/admin/backups/' + encodeURIComponent(name) + '/download', { headers: applyAuthHeader({}, adminToken()) });
+  if (!res.ok) return toastError('下载失败');
   const b = await res.blob();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(b); a.download = name; a.click(); URL.revokeObjectURL(a.href);
 }
+async function waitRestartReady() {
+  await new Promise((r) => setTimeout(r, 1200)); // 等旧进程完成原地重启
+  const url = apiBase() + '/health';
+  for (let i = 0; i < 60; i++) {
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (r.ok) return true;
+    } catch (e) {}
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
+}
 async function restore(name) {
-  if (!(await confirmSheet('恢复备份', '将用 ' + name + ' 覆盖当前数据；恢复前会自动安全快照，失败自动回滚。', '确认恢复'))) return;
-  try { await call('/pointshub/admin/backups/' + encodeURIComponent(name) + '/restore', { method: 'POST', body: {}, admin: true }); toast('恢复完成，请刷新页面'); load(); } catch (e) {}
+  if (!(await confirmSheet('恢复备份', '将用 ' + name + ' 覆盖当前数据；恢复前会自动安全快照，失败自动回滚。恢复后服务会自动重启，无需手动启动。', '确认恢复'))) return;
+  busy.value = true;
+  try {
+    await call('/pointshub/admin/backups/' + encodeURIComponent(name) + '/restore', { method: 'POST', body: {}, admin: true });
+    toast('恢复完成，服务正在自动重启…');
+    const ok = await waitRestartReady();
+    if (ok) { location.reload(); return; }
+    toastError('恢复完成，但服务重启较慢，请稍后刷新页面');
+    load();
+  } catch (e) {} finally { busy.value = false; }
 }
 async function del(name) {
   if (!(await confirmSheet('删除备份', '删除后不可找回：' + name, '确认删除'))) return;
@@ -139,9 +161,9 @@ async function del(name) {
 async function upload(e) {
   const f = e.target.files && e.target.files[0]; if (!f) return;
   const fd = new FormData(); fd.append('file', f);
-  const res = await fetch('/api/pointshub/admin/backups/upload', { method: 'POST', headers: { Authorization: 'Bearer ' + adminToken() }, body: fd });
+  const res = await fetch(apiBase() + '/pointshub/admin/backups/upload', { method: 'POST', headers: applyAuthHeader({}, adminToken()), body: fd });
   const d = await res.json();
-  if (d.code === 0) { toast('已上传并校验通过，可在列表恢复'); load(); } else { toast(d.message || '上传失败'); }
+  if (d.code === 0) { toast('已上传并校验通过，可在列表恢复'); load(); } else { toastError(d.message || '上传失败'); }
 }
 function size(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1024).toFixed(0) + ' KB'; }
 function fmtTime(t, short) {
@@ -162,7 +184,7 @@ function fmtTime(t, short) {
         </template>
         <template #cell-name="{ row: b }"><b style="color:var(--ink)">{{ b.name }}</b></template>
         <template #cell-size="{ row: b }">{{ size(b.size) }}</template>
-        <template #cell-created_at="{ row: b, mobile }"><span class="kbadge">{{ fmtTime(b.created_at, mobile) }}</span></template>
+        <template #cell-created_at="{ row: b, mobile }"><span class="bk-time">{{ fmtTime(b.created_at, mobile) }}</span></template>
         <template #cell-actions="{ row: b }">
           <button class="btn gh sm" @click="download(b.name)">下载</button>
           <button class="btn gh sm" @click="restore(b.name)">恢复</button>
@@ -247,6 +269,7 @@ function fmtTime(t, short) {
   </Shell>
 </template>
 <style scoped>
+.bk-time{font-size:calc(12px * var(--font-scale, 1));color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .sched-switch{display:flex;align-items:center;gap:9px}
 .sched-state{font-size:calc(10.5px * var(--font-scale, 1));font-weight:700;color:var(--muted)}
 .sched-state.on{color:var(--ok)}

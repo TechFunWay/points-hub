@@ -7,7 +7,7 @@
         <h3 id="sup-title">你觉得它值多少？</h3>
         <p class="sup-desc">按你认可的价值支持，<b>不支持也不影响使用，全凭自愿</b>。</p>
         <img class="sup-qr" :src="qrImage" alt="微信赞赏码" width="200" height="273" @click="zoom = true" />
-        <span class="sup-tip">微信扫码赞赏 · 点按放大</span>
+        <span class="sup-tip">微信扫码赞赏</span>
         <p class="sup-note">已支付可点「已支持」发送一次匿名计数（与支付记录无关）</p>
         <div class="sup-acts">
           <button class="sup-btn ghost" :disabled="sending" @click="close">暂不支持</button>
@@ -21,7 +21,7 @@
       <div class="sup-apanel" role="dialog" aria-modal="true" aria-labelledby="sup-amount-title">
         <button class="sup-x" aria-label="关闭" @click="closeAmount">×</button>
         <h3 id="sup-amount-title">填写赞赏金额</h3>
-        <p class="sup-adesc">仅用于统计，不做支付核验</p>
+        <p class="sup-adesc">金额仅用于自愿统计，不做支付核验。</p>
         <div class="sup-presets">
           <button v-for="p in presets" :key="p" type="button" class="sup-preset" :class="{ on: amount === p }" @click="selectPreset(p)">{{ p }} 元</button>
         </div>
@@ -31,7 +31,7 @@
         </div>
         <p v-if="amount === 0" class="sup-awarn">未填写将以 0 元上报</p>
         <div class="sup-acts">
-          <button class="sup-btn ghost" :disabled="sending" @click="closeAmount">返回</button>
+          <button class="sup-btn ghost" :disabled="sending" @click="closeAmount">取消</button>
           <button class="sup-btn pri" :disabled="sending" @click="confirmAmount">{{ sending ? '发送中…' : '确定' }}</button>
         </div>
       </div>
@@ -49,6 +49,7 @@
 import { ref, watch } from 'vue';
 import qrImage from '../assets/wechat-qr.png';
 import { sendDonateSupport } from '../api.js';
+import { showSupportThanks } from '../utils/support-thanks';
 
 const props = defineProps({
   modelValue: Boolean,
@@ -93,12 +94,14 @@ function closeAmount() {
 async function confirmAmount() {
   if (sending.value) return;
   sending.value = true;
-  const ok = await sendDonateSupport(props.scope, amount.value || 0);
+  const paidAmount = amount.value || 0;
+  const ok = await sendDonateSupport(props.scope, paidAmount);
   sending.value = false;
   // 「已支持」以本地永久标记为准；匿名计数只是附带上报，统计被管理员关闭、
   // 启动参数关闭或网络失败时，不能把用户挡在弹窗里（文案已写明「不影响你的支持」）。
   if (!ok) console.warn('支持作者匿名计数未发送（不影响本地已支持状态）');
   resetAmount();
+  showSupportThanks(paidAmount);
   emit('supported');
   emit('update:modelValue', false);
 }

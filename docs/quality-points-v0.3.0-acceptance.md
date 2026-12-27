@@ -48,7 +48,7 @@
 - `deploy/docker-compose.yml` 和 `docker-compose.latest.yml` 补齐了逐字段中文注释、零基础步骤与常见问题（2026-12-16 硬约束）；两个 release compose 已用 `docker compose config -q` 验证。
 - `scripts/build-docker-multi.sh` 修复 macOS bash 3.2 空数组展开问题（改 `${EXTRA_ARGS[@]+...}`），否则 release 构建必失败。
 - Docker 归档经 `docker load` → `docker save --platform linux/amd64,linux/arm64` 加了 `manifest.json`，兼容 Docker Desktop 导入（同时保留 OCI index）。
-- 文档：`docs/quality-points-v0.3.0-acceptance.md`（本文件）、需求 027、应用档案版本与记录；`CHANGELOG.md` 写清楚「支持作者」不对外。
+- 文档：`docs/quality-points-v0.3.0-acceptance.md`（本文件）、项目需求清单 027、应用档案版本与记录；`CHANGELOG.md` 写清楚「支持作者」不对外。
 
 ## 六、补测试
 
@@ -85,7 +85,7 @@
 
 - 所有运行中实例 `/api/version` 均显示 v0.3.0，`gitCommit=2497a80`；151/30 buildTime 一致 `2026-12-17T12:33:41`，8924 `12:33:18`，Docker `12:33:59`（同一源码构建，时间来自各自构建步骤）。
 - `/api/health` 200；日志继续按请求落盘（`tmp/v030-artifact-macos/server-8924.log`、`tmp/v030-regress-8915.log`、`tmp/v030-nas151-install.log`、`tmp/v030-nas30-install.log`）。
-- 发布后核对 GitHub/Gitee 分支与 tag、GitHub Release 附件、Docker Hub 两 tag、门户站与版本记录（见 2026-12-17 发布记录）。
+- 发布后核对 GitHub/Gitee 分支与 tag、GitHub Release 附件、Docker Hub 两 tag、门户站与项目档案版本（见 2026-12-17 发布记录）。
 - 回滚：保留旧版 release 目录与 Docker 镜像 v0.2.0；飞牛升级保留数据，自更新校验失败不改当前版本；数据库迁移兼容旧库。
 
 ## 发现并修复的问题（打包期七维对照）
@@ -103,4 +103,4 @@
 - **Gitee**：从 GitHub 本地仓库经 SSH 推 `main` 与 tag `v0.3.0`（同一 commit SHA f75398e），已建文本发行版（id 1466315，name「积分管家 v0.3.0」，10 个 GitHub 下载链接，无上传安装包附件；仅 Gitee 自动源码 zip/tar.gz）。
 - **Docker Hub**：`techfunways/points-hub:v0.3.0` 与 `:latest` 推送成功，manifest digest `sha256:d8e467a4ecec79bbaadd543f7ce838a02dd69e2ed916738b3f1133c976a0b384`，amd64+arm64 均在；本地删除两 tag 后从 Hub `docker pull v0.3.0` 重新拉回，起容器 `/api/version` 为 0.3.0 / buildTime 2026-12-17T12:33:59 / gitCommit 2497a80，首页 200。
 - **门户站**：techfunway-web 提交 `bf242bf` 已推送（版本徽章 v0.3.0、更新日志、快速开始文件名/镜像 tag/compose、8 张 v0.3.0 新截图与类别文案）。
-- **项目记录**：REQ-QP-20261217-027、应用档案与 INDEX 更新（随后提交）。
+- **项目记录**：REQ-QP-20261217-027、应用档案与索引更新（随后提交）。

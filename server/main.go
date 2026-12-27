@@ -35,7 +35,7 @@ func main() {
 
 	// 守护子命令：<应用> setup / start / stop / restart / status（start 支持 --open）。
 	// 不是这几个子命令时 handled=false，继续走原来的前台启动，已有参数不受影响。
-	// 交互式 setup 与后台守护是全应用规范（统一交互式 setup 与后台守护规范）。
+	// 交互式 setup 与后台守护是全应用统一规范（2026-12-09）。
 	if handled, err := daemon.HandleCommand(os.Args[1:]); handled {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)

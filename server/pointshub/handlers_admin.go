@@ -1,6 +1,8 @@
 package pointshub
 
 import (
+	"errors"
+	"github.com/TechFunWay/fungo/core/audit"
 	"strings"
 
 	"github.com/TechFunWay/fungo/core/auth"
@@ -36,7 +38,7 @@ func handleListMembers(db *gorm.DB) gin.HandlerFunc {
 		}
 		if c.Query("negative") == "1" {
 			// 成员表的列是 id；子查询按流水聚合出负分成员。
-			q = q.Where("id IN (SELECT member_id FROM pointshub_ledger GROUP BY member_id HAVING COALESCE(SUM(delta),0) < 0)")
+			q = q.Where("id IN (SELECT member_id FROM pointshub_ledger WHERE deleted_at IS NULL GROUP BY member_id HAVING COALESCE(SUM(delta),0) < 0)")
 		}
 		var total int64
 		q.Count(&total)
@@ -102,6 +104,8 @@ func handleCreateMember(db *gorm.DB) gin.HandlerFunc {
 		resp := memberView(&m, 0)
 		resp["credential"] = m.Credential
 		resp["personal_token"] = m.PersonalToken
+		resp["url"] = publicBaseURL(c) + "/#/s/" + m.PersonalToken
+		audit.Log(db, c, "pointshub_member_create", "member", m.ID, "新增成员 "+memberAuditLabel(&m))
 		response.Success(c, resp)
 	}
 }
@@ -127,6 +131,7 @@ func handleUpdateMember(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		upd := map[string]interface{}{}
+		changed := []string{}
 		if req.Code != nil && strings.TrimSpace(*req.Code) != "" && strings.TrimSpace(*req.Code) != m.Code {
 			code := strings.TrimSpace(*req.Code)
 			var cnt int64
@@ -136,6 +141,7 @@ func handleUpdateMember(db *gorm.DB) gin.HandlerFunc {
 				return
 			}
 			upd["code"] = code
+			changed = append(changed, "编号")
 		}
 		if req.Account != nil {
 			account := strings.TrimSpace(*req.Account)
@@ -148,6 +154,7 @@ func handleUpdateMember(db *gorm.DB) gin.HandlerFunc {
 				}
 			}
 			upd["account"] = account
+			changed = append(changed, "登录账号")
 		}
 		if req.Password != nil && *req.Password != "" {
 			if msg := validateMemberPassword(db, *req.Password); msg != "" {
@@ -160,6 +167,7 @@ func handleUpdateMember(db *gorm.DB) gin.HandlerFunc {
 				return
 			}
 			upd["password_hash"] = h
+			changed = append(changed, "登录密码")
 		}
 		if req.Email != nil || req.Phone != nil {
 			email, phone := "", ""
@@ -180,6 +188,7 @@ func handleUpdateMember(db *gorm.DB) gin.HandlerFunc {
 			}
 			upd["email"] = nil
 			upd["phone"] = nil
+			changed = append(changed, "联系方式")
 			if emailPtr != nil {
 				upd["email"] = *emailPtr
 			}
@@ -189,12 +198,15 @@ func handleUpdateMember(db *gorm.DB) gin.HandlerFunc {
 		}
 		if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
 			upd["name"] = strings.TrimSpace(*req.Name)
+			changed = append(changed, "姓名")
 		}
 		if req.GroupName != nil {
 			upd["group_name"] = strings.TrimSpace(*req.GroupName)
+			changed = append(changed, "部门")
 		}
 		if req.Status != nil && (*req.Status == "active" || *req.Status == "disabled") {
 			upd["status"] = *req.Status
+			changed = append(changed, "状态")
 		}
 		if len(upd) > 0 {
 			if err := db.Model(m).Updates(upd).Error; err != nil {
@@ -203,7 +215,51 @@ func handleUpdateMember(db *gorm.DB) gin.HandlerFunc {
 			}
 		}
 		db.First(m, m.ID)
+		if len(upd) > 0 {
+			audit.Log(db, c, "pointshub_member_update", "member", m.ID,
+				"修改成员 "+memberAuditLabel(m)+"："+strings.Join(changed, "、"))
+		}
 		response.Success(c, memberView(m, balanceOf(db, m.ID)))
+	}
+}
+
+var errMemberHasPendingRedemption = errors.New("member has pending redemption")
+
+// handleDeleteMember 删除成员：账号与凭证随成员记录一并移除；积分流水软删除并退出统计，
+// 历史兑换单与礼品出入库明细保留快照作存档。存在待审核兑换申请时先拦截，避免兑换单悬空。
+func handleDeleteMember(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		m, ok := findMember(db, c)
+		if !ok {
+			return
+		}
+		var pending int64
+		err := db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Model(&Redemption{}).Where("member_id = ? AND status = ?", m.ID, "pending").Count(&pending).Error; err != nil {
+				return err
+			}
+			if pending > 0 {
+				return errMemberHasPendingRedemption
+			}
+			if err := tx.Where("member_id = ?", m.ID).Delete(&Ledger{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("scope = ? AND principal_id = ?", "member", m.ID).Delete(&UserPref{}).Error; err != nil {
+				return err
+			}
+			return tx.Delete(&Member{}, m.ID).Error
+		})
+		if err != nil {
+			if errors.Is(err, errMemberHasPendingRedemption) {
+				response.ErrorBadRequest(c, "该成员还有 "+itoa(int(pending))+" 条待审核的兑换申请，请先到「兑换审核」处理后再删除")
+				return
+			}
+			response.ErrorInternal(c, "删除失败，请重试")
+			return
+		}
+		audit.Log(db, c, "pointshub_member_delete", "member", m.ID,
+			"删除成员 "+memberAuditLabel(m)+"，同时清理其积分流水与个人偏好")
+		response.Success(c, gin.H{"ok": true})
 	}
 }
 
@@ -219,7 +275,9 @@ func handleResetCredential(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorInternal(c, "重置失败")
 			return
 		}
-		response.Success(c, gin.H{"credential": m.Credential, "personal_token": m.PersonalToken})
+		audit.Log(db, c, "pointshub_member_reset_credential", "member", m.ID,
+			"重置成员 "+memberAuditLabel(m)+" 的查询码与个人二维码")
+		response.Success(c, gin.H{"credential": m.Credential, "personal_token": m.PersonalToken, "url": publicBaseURL(c) + "/#/s/" + m.PersonalToken})
 	}
 }
 
@@ -261,6 +319,8 @@ func handleSetPassword(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorInternal(c, "设置失败")
 			return
 		}
+		audit.Log(db, c, "pointshub_member_set_password", "member", m.ID,
+			"重置成员 "+memberAuditLabel(m)+" 的登录密码")
 		response.Success(c, gin.H{"ok": true})
 	}
 }

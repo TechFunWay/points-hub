@@ -17,7 +17,7 @@ async function logout() {
   setMemberToken('');
   // 退出后个人偏好立即失效，回到系统默认外观，避免下一位登录者看到上一位的主题。
   await loadTheme(true);
-  r.replace('/login');
+  r.replace('/');
 }
 </script>
 <template>

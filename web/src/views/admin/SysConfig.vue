@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import Shell from './Shell.vue';
 import DataList from '../../components/DataList.vue';
 import { call } from '../../api.js';
-import { toast } from '../../ui.js';
+import { toast, toastError } from '../../ui.js';
 import { applySiteName } from '../../site.js';
 import { terms, applyTerms, normalizeTerms, presetOf, LANG_PRESETS, TERM_FIELDS } from '../../terms.js';
 import { BRAND_LIST, FONT_SCALE_OPTIONS, loadTheme } from '../../theme.js';
@@ -29,7 +29,7 @@ const cols = computed(() => [
   { key: 'name', label: '配置项', role: 'title' },
   { key: 'group', label: '分组', width: '88px', mobile: 'hide' },
   { key: 'value', label: '当前值', metric: true },
-  { key: 'actions', label: '操作', role: 'actions', align: 'right', width: '92px' },
+  { key: 'actions', label: '操作', role: 'actions', align: 'center', width: '92px' },
 ]);
 
 function levelLabel() { return (LEVELS.find((x) => x[0] === f.value.log_level) || LEVELS[2])[1]; }
@@ -122,14 +122,14 @@ async function save() {
       toast('文案语言包已保存，页面文案已同步');
     } else if (t === 'text') {
       const name = String(draft.value || '').trim();
-      if (!name) return toast('站点名称不能为空');
+      if (!name) return toastError('站点名称不能为空');
       await put([{ key: 'site_name', value: name }]);
       applySiteName(name);
       toast('站点名称已保存');
     } else if (t === 'number') {
       const n = Number(draft.value);
       if (!Number.isFinite(n) || n < editing.value.min || n > editing.value.max) {
-        return toast(editing.value.name + '需在 ' + editing.value.min + '-' + editing.value.max + ' 之间');
+        return toastError(editing.value.name + '需在 ' + editing.value.min + '-' + editing.value.max + ' 之间');
       }
       await put([{ key: editing.value.key, value: n }]);
       toast(editing.value.name + '已保存');

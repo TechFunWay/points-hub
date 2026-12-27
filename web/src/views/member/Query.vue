@@ -37,7 +37,7 @@ onMounted(async () => {
     maxLen.value = Number(t.credential_length) || 12;
     mode = t.member_login_mode || 'account_password';
   }
-  if (mode !== 'query_code') { r.replace('/login'); return; }
+  if (mode !== 'query_code') { r.replace('/'); return; }
   ready.value = true;
 });
 
@@ -88,7 +88,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="login-page">
+  <div class="login-page" data-kb-scroll>
     <div class="login-grid">
       <aside class="login-side">
         <div class="brand-head">
@@ -120,7 +120,7 @@ async function submit() {
           <div v-if="err" class="login-err">{{ err }}</div>
           <button class="btn pri block" :disabled="busy" type="submit">{{ busy ? '查询中…' : '查询我的积分' }}</button>
           <p class="login-note">查询码由管理员发放，印在工牌或贴在公示栏</p>
-          <router-link class="login-admin" to="/login">管理员登录 ›</router-link>
+          <router-link class="login-admin" to="/a/login">管理员登录 ›</router-link>
         </form>
         <div v-else class="login-card"><div class="login-card-h"><b>积分查询</b><span>正在读取登录方式…</span></div></div>
 

@@ -53,7 +53,7 @@ onMounted(async () => {
       setTimeout(() => r.replace('/q'), 800);
     } else {
       msg.value = '当前使用' + (loginMode === 'employee_password' ? '工号密码' : '账号密码') + '登录，正在前往登录页…';
-      setTimeout(() => r.replace('/login'), 700);
+      setTimeout(() => r.replace('/'), 700);
     }
     return;
   }
@@ -81,11 +81,11 @@ onMounted(async () => {
       <div v-if="state === 'fail'" style="margin-top:20px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
         <template v-if="isAdminScan">
           <router-link class="btn pri sm" to="/a/points">去积分录入</router-link>
-          <router-link class="btn gh sm" to="/login">管理员登录</router-link>
+          <router-link class="btn gh sm" to="/a/login">管理员登录</router-link>
         </template>
         <template v-else>
           <router-link class="btn pri sm" to="/q">手动输入查询码</router-link>
-          <router-link class="btn gh sm" to="/login">去账号登录</router-link>
+          <router-link class="btn gh sm" to="/">去账号登录</router-link>
         </template>
       </div>
     </div>

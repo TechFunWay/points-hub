@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import Shell from './Shell.vue';
 import { call } from '../../api.js';
-import { toast } from '../../ui.js';
+import { toast, toastError } from '../../ui.js';
 import Icon from '../../components/Icon.vue';
 import AppearancePrefs from '../../components/AppearancePrefs.vue';
 
@@ -23,17 +23,17 @@ async function load() {
 }
 onMounted(load);
 
-/* ---------- 修改密码 ---------- */
-const pw = ref({ old_password: '', new_password: '', confirm: '' });
+/* ---------- 修改密码（已登录状态直接设新密码，不再要求输入当前密码） ---------- */
+const pw = ref({ new_password: '', confirm: '' });
 const pwBusy = ref(false);
-function clearPw() { pw.value = { old_password: '', new_password: '', confirm: '' }; }
+function clearPw() { pw.value = { new_password: '', confirm: '' }; }
 async function savePw() {
-  if (!pw.value.old_password) return toast('请填写当前密码');
-  if (pw.value.new_password.length < minLen.value) return toast('新密码至少 ' + minLen.value + ' 位');
-  if (pw.value.new_password !== pw.value.confirm) return toast('两次输入的新密码不一致');
+  if (!pw.value.new_password) return toastError('请填写新密码');
+  if (pw.value.new_password.length < minLen.value) return toastError('新密码至少 ' + minLen.value + ' 位');
+  if (pw.value.new_password !== pw.value.confirm) return toastError('两次输入的新密码不一致');
   pwBusy.value = true;
   try {
-    await call('/pointshub/admin/profile/password', { method: 'PUT', body: { old_password: pw.value.old_password, new_password: pw.value.new_password }, admin: true });
+    await call('/pointshub/admin/profile/password', { method: 'PUT', body: { new_password: pw.value.new_password }, admin: true });
     clearPw();
     toast('密码已修改，下次登录请用新密码');
   } catch (e) { /* toast 已提示 */ } finally { pwBusy.value = false; }
@@ -43,9 +43,9 @@ async function savePw() {
 const acct = ref({ username: '', password: '', confirm: '', email: '', phone: '' });
 const acctBusy = ref(false);
 async function saveAccount() {
-  if (!acct.value.password) return toast('请填写新密码');
-  if (acct.value.password.length < minLen.value) return toast('新密码至少 ' + minLen.value + ' 位');
-  if (acct.value.password !== acct.value.confirm) return toast('两次输入的新密码不一致');
+  if (!acct.value.password) return toastError('请填写新密码');
+  if (acct.value.password.length < minLen.value) return toastError('新密码至少 ' + minLen.value + ' 位');
+  if (acct.value.password !== acct.value.confirm) return toastError('两次输入的新密码不一致');
   acctBusy.value = true;
   try {
     await call('/pointshub/admin/profile/account', { method: 'PUT', body: { username: acct.value.username.trim(), password: acct.value.password, email: acct.value.email.trim(), phone: acct.value.phone.trim() }, admin: true });
@@ -70,10 +70,10 @@ function startSecurity() {
 async function saveSecurity() {
   const items = secForm.value.items.map((it) => ({ question: String(it.question || '').trim(), answer: String(it.answer || '').trim() }));
   for (let i = 0; i < 3; i++) {
-    if (!items[i].question || !items[i].answer) return toast('请填写第 ' + (i + 1) + ' 组安全问题和答案');
-    if (items[i].answer.length < 2) return toast('第 ' + (i + 1) + ' 组答案至少 2 个字符');
+    if (!items[i].question || !items[i].answer) return toastError('请填写第 ' + (i + 1) + ' 组安全问题和答案');
+    if (items[i].answer.length < 2) return toastError('第 ' + (i + 1) + ' 组答案至少 2 个字符');
   }
-  if (new Set(items.map((it) => it.question.toLowerCase())).size < 3) return toast('三组安全问题不能重复');
+  if (new Set(items.map((it) => it.question.toLowerCase())).size < 3) return toastError('三组安全问题不能重复');
   secBusy.value = true;
   try {
     const d = await call('/pointshub/admin/profile/security', { method: 'PUT', body: { security_questions: items }, admin: true });
@@ -110,7 +110,6 @@ async function saveSecurity() {
       <div v-if="me && me.has_password" class="pane">
         <div class="pane-h"><h3>修改密码</h3><span class="pill wait">至少 {{ minLen }} 位</span></div>
         <div class="prof-form">
-          <div class="fld"><label>当前密码</label><input v-model="pw.old_password" type="password" autocomplete="current-password" placeholder="请输入当前密码" /></div>
           <div class="fld"><label>新密码</label><input v-model="pw.new_password" type="password" autocomplete="new-password" :placeholder="'至少 ' + minLen + ' 位'" /></div>
           <div class="fld"><label>确认新密码</label><input v-model="pw.confirm" type="password" autocomplete="new-password" placeholder="再输入一次" @keyup.enter="savePw" /></div>
           <div class="prof-actions">
@@ -179,7 +178,7 @@ async function saveSecurity() {
     <div class="pane" style="padding:14px 18px;display:flex;gap:10px;align-items:flex-start">
       <Icon name="shield" style="color:var(--b600)" />
       <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--ink2);line-height:1.8">
-        密码与安全答案只保存在本机数据库，不会上传。修改密码后当前登录状态保持有效；如果是公共电脑，请改完密码后从右上角菜单退出登录。
+        密码与安全答案只保存在本机数据库，不会上传。登录状态下修改密码无需输入当前密码，改完请用新密码登录；如果是公共电脑，请改完密码后从右上角菜单退出登录。
       </div>
     </div>
   </Shell>

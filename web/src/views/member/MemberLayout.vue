@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../../components/Icon.vue';
 import { call, setMemberToken, serverLogout } from '../../api.js';
@@ -8,6 +8,7 @@ import { info, memberMe, loadMemberMe } from './store.js';
 import { siteName, applySiteName } from '../../site.js';
 
 const route = useRoute(); const r = useRouter();
+const mainEl = ref(null);
 const me = memberMe;
 const navs = [
   { p: '/m', n: '我的积分', t: '首页', i: 'home' },
@@ -16,13 +17,14 @@ const navs = [
   { p: '/m/redemptions', n: '我的兑换', t: '兑换', i: 'trophy' },
   { p: '/m/mine', n: '个人设置', t: '我的', i: 'user' },
 ];
+watch(() => route.fullPath, () => { if (mainEl.value) mainEl.value.scrollTop = 0; });
 onMounted(async () => {
   try { await loadMemberMe(); } catch (e) {}
   try { const t = await call('/pointshub/public/template'); info.value = Object.assign({}, info.value, t); applySiteName(t.site_name); } catch (e) {}
 });
 async function logout() {
   await serverLogout();
-  setMemberToken(''); r.replace('/login');
+  setMemberToken(''); r.replace('/');
 }
 </script>
 <template>
@@ -45,7 +47,7 @@ async function logout() {
         <button class="mside-btn" @click="logout"><Icon name="logout" /><span>退出</span></button>
       </div>
     </aside>
-    <main class="mmain"><slot /></main>
+    <main ref="mainEl" class="mmain" data-kb-scroll><slot /></main>
     <nav class="mtab">
       <router-link v-for="n in navs" :key="n.p" :to="n.p" class="mtab-item" :class="{ on: route.path === n.p }"><Icon :name="n.i" /><span>{{ n.t }}</span></router-link>
     </nav>

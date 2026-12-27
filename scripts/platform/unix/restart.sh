@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 交互式 setup 与后台守护入口（统一交互式 setup 与后台守护规范）。子命令实现全在底座 core/daemon 里，本脚本只负责找对二进制。
+# 交互式 setup 与后台守护入口（统一规范 app-setup）。子命令实现全在底座 core/daemon 里，本脚本只负责找对二进制。
 # 位置不能写死（2026-12-14 修）：
 #   发行包里脚本与 points-hub 同目录；
 #   仓库开发态里脚本在 scripts/platform/unix/，二进制在仓库根或仓库根的 tmp/。

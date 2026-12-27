@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import Shell from './Shell.vue';
 import DataList from '../../components/DataList.vue';
 import { call } from '../../api.js';
-import { toast } from '../../ui.js';
+import { toast, toastError } from '../../ui.js';
 
 const items = ref([]);
 const loading = ref(true);
@@ -26,7 +26,7 @@ const cols = [
   { key: 'group', label: '分组', width: '88px', mobile: 'hide' },
   { key: 'value', label: '当前值', metric: true },
   { key: 'type', label: '类型', width: '90px', mobile: 'hide' },
-  { key: 'actions', label: '操作', role: 'actions', align: 'right', width: '92px' },
+  { key: 'actions', label: '操作', role: 'actions', align: 'center', width: '92px' },
 ];
 
 function typeLabel(x) {
@@ -61,7 +61,7 @@ function toggleOpt(v) {
   if (i >= 0) draft.value.splice(i, 1); else draft.value.push(v);
 }
 function formatJSON() {
-  try { draft.value = JSON.stringify(JSON.parse(draft.value), null, 2); toast('已格式化'); } catch (e) { toast('JSON 不合法：' + e.message); }
+  try { draft.value = JSON.stringify(JSON.parse(draft.value), null, 2); toast('已格式化'); } catch (e) { toastError('JSON 不合法：' + e.message); }
 }
 async function save() {
   busy.value = true;
@@ -74,7 +74,7 @@ async function save() {
     toast(editing.value.name + ' 已保存');
     editing.value = null;
     load();
-  } catch (e) { toast(e instanceof SyntaxError ? 'JSON 不合法，请检查格式' : (e.message || '校验未通过')); } finally { busy.value = false; }
+  } catch (e) { toastError(e instanceof SyntaxError ? 'JSON 不合法，请检查格式' : (e.message || '校验未通过')); } finally { busy.value = false; }
 }
 </script>
 

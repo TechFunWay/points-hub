@@ -27,7 +27,7 @@
 
 | # | 任务 | 产出 | 验收 |
 |---|---|---|---|
-| 1.1 | Gitea + GitHub 建仓 `points-hub`；补齐 `.gitignore`、应用档案与 README 入口 | 仓库与元数据 | 双远端通；端口 8915 无冲突 |
+| 1.1 | Gitea + GitHub 建仓 `points-hub`；项目仓库补 `.gitignore` 应用行、应用档案、README 入口 | 仓库与元数据 | 双远端通；端口 8915 无冲突 |
 | 1.2 | 脚手架起仓（`new-app.sh points-hub "积分管家" 8915`）、CI 门禁、前端骨架 | 可跑空应用 | 元数据门禁绿；元数据一致性检查通过 |
 | 1.3 | 数据层：按详设第一节建 5 张表 + 版本化迁移 + 索引 | 数据模型 | TC-MEM/PT/RD 建表相关用例绿 |
 | 1.4 | identity 模块：三种扫码模式 + 字符集 + 失败锁定 + 两码生成 | 认证链路 | TC-ID-001~009 绿 |
@@ -54,7 +54,7 @@
 
 | # | 任务 | 产出 | 验收 |
 |---|---|---|---|
-| 3.1 | README 零基础安装教程（九节齐全）、CHANGELOG、更新日志口径 | 文档 | 按 README 安装教程规范自检 |
+| 3.1 | README 零基础安装教程（九节齐全）、CHANGELOG、更新日志口径 | 文档 | 按 readme-install-guide 技能自检 |
 | 3.2 | 商店三尺寸海报各 3–8 张（当前版本界面、脱敏） | 海报 | 数量/尺寸/大小达标 |
 | 3.3 | scan-public 脱敏扫描 + 截图人工核对 | 干净仓库 | 退出码 0 |
 | 3.4 | 推 GitHub 分支+tag 创建 Release；同仓库推 Gitee 分支+tag；Gitee 文本发行版 | 发版 | 按 Gitee 镜像口径核对 |
@@ -75,16 +75,16 @@
 
 - 应用仓库：Go 后端 + Vue 3 前端 + 三套内置模板 JSON + 22 项业务配置 Def + 测试脚本。
 - 产物：Windows/Linux/macOS 三平台安装包、飞牛 x86/arm fpk、Docker 多平台镜像（推 Docker Hub v<版本> 与 latest）。
-- 文档：本套件随建仓迁入应用仓 `docs/`，项目主仓库保留索引与说明。
-- 元数据：应用档案、需求清单、端口表（8915）与 `.gitignore`。
+- 文档：本套件随建仓迁入应用仓 `docs/`，项目文档库保留索引与记忆指引。
+- 元数据：项目应用档案、需求清单、端口表（8915）、`.gitignore` 应用行。
 
 ## 五、文档套件总览
 
 | 阶段 | 文档 | 状态 |
 |---|---|---|
-| 需求 | [需求规格](quality-points-requirements.md) + [符合性检查表](quality-points-requirement-audit.md) + 需求记录 | 完成 |
+| 需求 | [需求规格](quality-points-requirements.md) + [符合性检查表](quality-points-requirement-audit.md) + 项目需求清单 | 完成 |
 | 设计 | [方案设计](quality-points-design.md) + [详细设计](quality-points-detail-design.md) + [业务配置模块](quality-points-business-config.md) + [模板手册](quality-points-templates.md) + [原型与界面设计](quality-points-prototype-ui.md) | 完成 |
 | 测试 | [测试计划](quality-points-test-plan.md) | 完成 |
 | 执行 | 本文（执行计划） | 完成 |
 
-至此软件工程流程的「需求 → 概要设计 → 详细设计 → 原型与界面设计 → 测试计划 → 执行计划」文档套件齐备，下一步为编码实现（M1）。本套件的流程已沉淀为团队通用开发流程规范，供后续新应用与新模块复用。
+至此软件工程流程的「需求 → 概要设计 → 详细设计 → 原型与界面设计 → 测试计划 → 执行计划」文档套件齐备，下一步为编码实现（M1）。本套件的流程已整理为项目通用开发规范，供后续新应用与新模块复用。

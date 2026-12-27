@@ -1,6 +1,10 @@
 package pointshub
 
-import "time"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 // Member 成员（员工/会员/学生，由模板决定称谓）。编号、查询码、个人令牌三凭证齐发：
 // 查询码与个人码在新增/导入时一律生成（管理员扫码录分始终可用），密码哈希仅账号密码模式设置。
@@ -29,22 +33,24 @@ type Member struct {
 
 func (Member) TableName() string { return "pointshub_members" }
 
-// Ledger 积分流水：append-only，无更新删除端点。余额=SUM(delta) 实时聚合，不存冗余。
+// Ledger 积分流水：只增不改；录错时通过后台「撤销」做软删除（DeletedAt），
+// 保留原始行供追溯，普通查询与统计自动排除，余额=SUM(delta) 实时聚合，不存冗余。
 type Ledger struct {
-	ID           uint      `gorm:"primarykey" json:"id"`
-	MemberID     uint      `gorm:"index:idx_ledger_member_created,priority:1;not null" json:"member_id"`
-	Delta        int       `gorm:"not null" json:"delta"`
-	Category     string    `gorm:"size:32;index;not null" json:"category"`
-	Reason       string    `gorm:"size:255" json:"reason"`
-	Tags         []string  `gorm:"serializer:json;type:text" json:"tags"`
-	Source       string    `gorm:"size:32;not null" json:"source"`
-	OperatorID   uint      `gorm:"index" json:"operator_id"`
-	OperatorName string    `gorm:"size:64" json:"operator_name"`
-	RefURI       string    `gorm:"size:128" json:"ref_uri"`
-	RedemptionID *uint     `gorm:"index" json:"redemption_id"`
-	OccurredAt   time.Time `gorm:"index;not null" json:"occurred_at"`
-	ExtraJSON    string    `gorm:"type:text" json:"extra_json,omitempty"`
-	CreatedAt    time.Time `gorm:"index:idx_ledger_member_created,priority:2" json:"created_at"`
+	ID           uint           `gorm:"primarykey" json:"id"`
+	MemberID     uint           `gorm:"index:idx_ledger_member_created,priority:1;not null" json:"member_id"`
+	Delta        int            `gorm:"not null" json:"delta"`
+	Category     string         `gorm:"size:32;index;not null" json:"category"`
+	Reason       string         `gorm:"size:255" json:"reason"`
+	Tags         []string       `gorm:"serializer:json;type:text" json:"tags"`
+	Source       string         `gorm:"size:32;not null" json:"source"`
+	OperatorID   uint           `gorm:"index" json:"operator_id"`
+	OperatorName string         `gorm:"size:64" json:"operator_name"`
+	RefURI       string         `gorm:"size:128" json:"ref_uri"`
+	RedemptionID *uint          `gorm:"index" json:"redemption_id"`
+	OccurredAt   time.Time      `gorm:"index;not null" json:"occurred_at"`
+	ExtraJSON    string         `gorm:"type:text" json:"extra_json,omitempty"`
+	CreatedAt    time.Time      `gorm:"index:idx_ledger_member_created,priority:2" json:"created_at"`
+	DeletedAt    gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (Ledger) TableName() string { return "pointshub_ledger" }

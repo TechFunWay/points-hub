@@ -1,5 +1,5 @@
 import { router } from './router.js';
-import { toast } from './ui.js';
+import { toast, toastError } from './ui.js';
 import { applyAuthHeader } from './gateway.js';
 // API 前缀：直连版就是 /api；飞牛网关版必须带上网关前缀 /app/<包名>。
 // 注意 window.__FNOS_GATEWAY__ 是底座在入口 HTML 里注入的**布尔标志**（=true），不是路径，
@@ -7,7 +7,7 @@ import { applyAuthHeader } from './gateway.js';
 // 前缀有两个来源，按优先级：构建期 VITE_BASE_PATH 落进 import.meta.env.BASE_URL；
 // 构建期没带上就用标志位 + 地址栏现算（与底座 fungo/web/app-url.js 的口径一致）。
 const GW_PREFIX_RE = /^\/app\/[a-z0-9][a-z0-9-]*/;
-function apiBase() {
+export function apiBase() {
   const fromBuild = GW_PREFIX_RE.exec(import.meta.env.BASE_URL || '/');
   if (fromBuild) return fromBuild[0] + '/api';
   if (typeof window !== 'undefined' && window.__FNOS_GATEWAY__ === true) {
@@ -38,15 +38,15 @@ function saveBlob(blob, filename) {
 // 统一的响应处理：401 清令牌回登录页，业务 code 非 0 抛错并 toast。
 function settle(status, data, { admin, member, quiet }) {
   if (status === 401) {
-    if (member) { setMemberToken(''); router.push('/login'); }
-    else if (admin) { setAdminToken(''); router.push('/login'); }
+    if (member) { setMemberToken(''); router.push('/'); }
+    else if (admin) { setAdminToken(''); router.push('/a/login'); }
     const msg = (data && data.message) || '请先登录';
-    if (!quiet) toast(msg);
+    if (!quiet) toastError(msg);
     throw new Error(msg);
   }
   if (status >= 400 || (data && data.code !== undefined && data.code !== 0)) {
     const msg = (data && data.message) || '请求失败';
-    if (!quiet) toast(msg);
+    if (!quiet) toastError(msg);
     throw new Error(msg);
   }
   return data ? data.data : undefined;
@@ -105,12 +105,12 @@ export async function downloadFile(path, filename) {
   if (MOCK) {
     const { mockExport } = await import('./mock/api.js');
     const f = mockExport(path);
-    if (!f) { toast('该导出在 mock 模式下未实现'); return; }
+    if (!f) { toastError('该导出在 mock 模式下未实现'); return; }
     saveBlob(new Blob([f.content], { type: 'text/csv;charset=utf-8' }), filename || f.filename);
     return;
   }
   const res = await fetch(base + path, { headers: applyAuthHeader({}, adminToken()) });
-  if (!res.ok) { toast('导出失败'); return; }
+  if (!res.ok) { toastError('导出失败'); return; }
   saveBlob(await res.blob(), filename || (path.split('/').pop() || 'export.csv'));
 }
 

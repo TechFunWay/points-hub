@@ -47,4 +47,4 @@ docker buildx build \
   .
 
 echo "==> 镜像归档：${OUTPUT_FILE}"
-echo "请将镜像推送到 Docker Hub：techfunways/points-hub:v${VERSION} 与 :latest"
+echo "推 Docker Hub：请使用 push-dockerhub.sh points-hub ${VERSION} ${OUTPUT_FILE}"

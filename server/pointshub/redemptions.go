@@ -2,6 +2,8 @@ package pointshub
 
 import (
 	"errors"
+	"fmt"
+	"github.com/TechFunWay/fungo/core/audit"
 	"strings"
 	"time"
 
@@ -14,6 +16,16 @@ import (
 
 var errRedeemDone = errors.New("already handled")
 var errRedeemBad = errors.New("check failed")
+
+// redemptionMemberView 成员端兑换记录视图：待处理的兑换单一并返回可直接扫码/打开的兑换链接。
+// 链接基址统一走 publicBaseURL，网关入口下自动换成应用直连地址，避免生成只能在飞牛登录态里打开的地址。
+func redemptionMemberView(c *gin.Context, r *Redemption) gin.H {
+	v := redemptionView(r)
+	if r.Status == "pending" && r.QrToken != nil && *r.QrToken != "" {
+		v["qr_url"] = publicBaseURL(c) + "/#/r/" + *r.QrToken
+	}
+	return v
+}
 
 func redemptionView(r *Redemption) gin.H {
 	return gin.H{
@@ -258,7 +270,7 @@ func handleApplyRedemption(db *gorm.DB) gin.HandlerFunc {
 		}
 		if pendingFirst {
 			publishLedgerAdded(m.ID, -total, "redeem")
-			response.Success(c, redemptionView(&r))
+			response.Success(c, redemptionMemberView(c, &r))
 			return
 		}
 		actor := "系统审核"
@@ -275,7 +287,7 @@ func handleApplyRedemption(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		publishLedgerAdded(m.ID, -total, "redeem")
-		response.Success(c, redemptionView(done))
+		response.Success(c, redemptionMemberView(c, done))
 	}
 }
 
@@ -291,7 +303,7 @@ func handleMyRedemptions(db *gorm.DB) gin.HandlerFunc {
 		q.Order("id DESC").Offset((page - 1) * size).Limit(size).Find(&rows)
 		items := make([]gin.H, 0, len(rows))
 		for i := range rows {
-			items = append(items, redemptionView(&rows[i]))
+			items = append(items, redemptionMemberView(c, &rows[i]))
 		}
 		response.SuccessPage(c, items, total, page, size)
 	}
@@ -360,6 +372,8 @@ func handleApproveRedemption(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		publishLedgerAdded(done.MemberID, -done.TotalCost, "redeem")
+		audit.Log(db, c, "pointshub_redemption_approve", "redemption", done.ID,
+			fmt.Sprintf("通过兑换申请 #%d：%s 兑换 %s ×%d，扣 %d 分", done.ID, done.MemberName, done.RewardName, done.Quantity, done.TotalCost))
 		response.Success(c, redemptionView(done))
 	}
 }
@@ -403,6 +417,14 @@ func handleRejectRedemption(db *gorm.DB) gin.HandlerFunc {
 		if refunded > 0 {
 			publishLedgerAdded(r.MemberID, refunded, "redeem")
 		}
+		detail := fmt.Sprintf("驳回兑换申请 #%d：%s 兑换 %s ×%d", r.ID, r.MemberName, r.RewardName, r.Quantity)
+		if refunded > 0 {
+			detail += fmt.Sprintf("，返还冻结积分 %d 分", refunded)
+		}
+		if remark := strings.TrimSpace(req.Remark); remark != "" {
+			detail += "，原因：" + remark
+		}
+		audit.Log(db, c, "pointshub_redemption_reject", "redemption", r.ID, detail)
 		response.Success(c, redemptionView(&r))
 	}
 }

@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Shell from './Shell.vue';
 import { call, downloadFile } from '../../api.js';
-import { toast } from '../../ui.js';
+import { toast, toastError } from '../../ui.js';
 import Icon from '../../components/Icon.vue';
 import DataList from '../../components/DataList.vue';
 import { terms } from '../../terms.js';
@@ -50,7 +50,7 @@ async function approve() {
   } catch (e) { load(); } finally { busy.value = false; }
 }
 async function reject() {
-  if (!rejectRemark.value.trim()) return toast('请填写驳回原因，' + terms.value.member + '在「我的兑换」能看到');
+  if (!rejectRemark.value.trim()) return toastError('请填写驳回原因，' + terms.value.member + '在「我的兑换」能看到');
   busy.value = true;
   try {
     await call('/pointshub/admin/redemptions/' + cur.value.id + '/reject', { method: 'POST', body: { remark: rejectRemark.value.trim() }, admin: true });
@@ -67,7 +67,7 @@ const cols = computed(() => [
   { key: 'total_cost', label: '所需', class: 'num', metric: true },
   { key: 'member_balance', label: '提交时余额', class: 'num' },
   { key: 'created_at', label: '提交时间', mobile: 'hide' },
-  { key: 'actions', label: '操作', role: 'actions', align: 'right' },
+  { key: 'actions', label: '操作', role: 'actions', align: 'center' },
 ]);
 
 // ---- 扫码核销：管理端扫成员的兑换二维码，识别兑换信息；确认发放 / 驳回后二维码失效 ----

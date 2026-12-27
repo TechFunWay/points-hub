@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import Shell from './Shell.vue';
 import { call, upload, downloadFile } from '../../api.js';
-import { toast, confirmSheet, copyText as copyToClipboard, selectNodeText } from '../../ui.js';
+import { toast, toastError, confirmSheet, copyText as copyToClipboard, selectNodeText } from '../../ui.js';
 import Icon from '../../components/Icon.vue';
 import QrCode from '../../components/QrCode.vue';
 import DataList from '../../components/DataList.vue';
@@ -31,7 +31,7 @@ const cols = computed(() => [
   { key: 'balance', label: '当前' + terms.value.points, class: 'num', metric: true },
   { key: 'status', label: '状态', role: 'status' },
   { key: 'credential', label: '查询码' },
-  { key: 'actions', label: '操作', role: 'actions', align: 'right' },
+  { key: 'actions', label: '操作', role: 'actions', align: 'center' },
 ]);
 
 async function load() {
@@ -81,20 +81,25 @@ const cred = ref(null);
 const credCodeEl = ref(null);
 const credUrlEl = ref(null);
 const qrUrlEl = ref(null);
+const qrCredEl = ref(null);
 const entryUrlEl = ref(null);
 function personalUrl(token) { return appPublicBase() + '/#/s/' + token; }
 // 复制失败时自动选中对应文本节点，移动端长按即可复制。
 async function copyText(text, label, node) {
   if (await copyToClipboard(text)) { toast(label + '已复制'); return; }
   if (selectNodeText(node)) toast('已自动选中，长按复制即可');
-  else toast('复制失败，请长按手动选择');
+  else toastError('复制失败，请长按手动选择');
+}
+async function copyQrCredential() {
+  if (!qrMember.value || !qrMember.value.credential) return;
+  await copyText(qrMember.value.credential, '查询码', qrCredEl.value);
 }
 
 async function addOne() {
   busy.value = true;
   try {
     const d = await call('/pointshub/admin/members', { method: 'POST', body: add.value, admin: true });
-    cred.value = { title: terms.value.member + '已创建', name: d.name, code: d.code, credential: d.credential, url: d.personal_token ? personalUrl(d.personal_token) : '', note: '请把查询码与个人码交给本人保管。' };
+    cred.value = { title: terms.value.member + '已创建', name: d.name, code: d.code, credential: d.credential, url: d.url || (d.personal_token ? personalUrl(d.personal_token) : ''), note: '请把查询码与个人码交给本人保管。' };
     add.value = { code: '', account: '', email: '', phone: '', name: '', group_name: '', password: '' };
     showAdd.value = false;
     load();
@@ -108,8 +113,24 @@ async function toggle(m) {
 async function reset(m) {
   if (!(await confirmSheet('重置凭证', '查询码与个人码都会重新生成，旧凭证立即失效。', '确认重置'))) return;
   const d = await call('/pointshub/admin/members/' + m.id + '/reset-credential', { method: 'POST', body: {}, admin: true });
-  cred.value = { title: '凭证已重置', name: m.name, code: m.code, credential: d.credential, url: d.personal_token ? personalUrl(d.personal_token) : '', note: '旧查询码与个人码已立即失效。' };
+  cred.value = { title: '凭证已重置', name: m.name, code: m.code, credential: d.credential, url: d.url || (d.personal_token ? personalUrl(d.personal_token) : ''), note: '旧查询码与个人码已立即失效。' };
   load();
+}
+// 删除成员必须二次确认并明确列出影响；弹窗不点遮罩关闭，避免误删。
+const deleteTarget = ref(null);
+const deleting = ref(false);
+function askDelete(m) { deleteTarget.value = m; }
+async function confirmDelete() {
+  if (!deleteTarget.value || deleting.value) return;
+  const m = deleteTarget.value;
+  deleting.value = true;
+  try {
+    await call('/pointshub/admin/members/' + m.id, { method: 'DELETE', admin: true });
+    toast(terms.value.member + '已删除');
+    deleteTarget.value = null;
+    if (rows.value.length === 1 && page.value > 1) page.value -= 1;
+    load();
+  } catch (e) { /* 错误提示由 api 层常驻展示，保留弹窗让管理员看清原因 */ } finally { deleting.value = false; }
 }
 
 // 成员流水抽屉
@@ -122,8 +143,8 @@ async function openLedger(m) {
 function openEdit(m) { edit.value = { id: m.id, code: m.code || '', account: m.account || '', email: m.email || '', phone: m.phone || '', name: m.name || '', group_name: m.group_name || '', password: '' }; }
 async function saveEdit() {
   if (!edit.value) return;
-  if (!edit.value.code.trim() || !edit.value.name.trim()) return toast('编号与姓名不能为空');
-  if (edit.value.password && edit.value.password.length < 8) return toast('密码至少 8 位');
+  if (!edit.value.code.trim() || !edit.value.name.trim()) return toastError('编号与姓名不能为空');
+  if (edit.value.password && edit.value.password.length < 8) return toastError('密码至少 8 位');
   savingEdit.value = true;
   try {
     const body = { code: edit.value.code.trim(), account: edit.value.account.trim(), email: edit.value.email.trim(), phone: edit.value.phone.trim(), name: edit.value.name.trim(), group_name: edit.value.group_name.trim() };
@@ -133,7 +154,7 @@ async function saveEdit() {
   } catch (e) {} finally { savingEdit.value = false; }
 }
 async function setPw() {
-  if (!pw.value || pw.value.length < 8) return toast('密码至少 8 位');
+  if (!pw.value || pw.value.length < 8) return toastError('密码至少 8 位');
   await call('/pointshub/admin/members/' + detail.value.id + '/password', { method: 'POST', body: { password: pw.value }, admin: true });
   pw.value = ''; showPw.value = false; toast('密码已重置，请告知本人');
 }
@@ -231,7 +252,7 @@ function downloadTemplate() {
         </div>
         <span class="tcount">共 {{ total }} 位{{ terms.member }}</span>
       </div>
-      <DataList :columns="cols" :rows="rows" row-key="id" :loading="loading" :empty-text="'暂无' + terms.member + '，点右上新增或 CSV 导入'">
+      <DataList class="members-dl" :columns="cols" :rows="rows" row-key="id" :loading="loading" :empty-text="'暂无' + terms.member + '，点右上新增或 CSV 导入'">
         <template #cell-member="{ row: m }">
           <span class="who"><span class="ua">{{ m.name[0] }}</span><span><b>{{ m.name }}</b><span>{{ m.code }}<template v-if="m.account"> · {{ m.account }}</template></span></span></span>
         </template>
@@ -255,6 +276,7 @@ function downloadTemplate() {
           <button class="btn gh sm" @click="openQr(m)">二维码</button>
           <button class="btn gh sm" @click="toggle(m)">{{ m.status === 'active' ? '停用' : '启用' }}</button>
           <button class="btn gh sm" @click="reset(m)">重置凭证</button>
+          <button class="btn gh sm undo-btn del-btn" @click="askDelete(m)">删除</button>
         </template>
       </DataList>
       <div class="pager" v-if="total > size">
@@ -289,30 +311,31 @@ function downloadTemplate() {
     <div v-if="showAdd" class="mask add-member-mask">
       <div class="sheet add-member-sheet"><div class="grab" /><h3 style="font-weight:800">新增{{ terms.member }}</h3>
         <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 14px">查询码与个人码自动生成；账号/工号密码登录请同时设置账号与密码</div>
-        <div class="fld"><label>编号（工号）</label><input v-model="add.code" placeholder="如 A001" /></div>
-        <div class="fld"><label>账号（账号密码登录用，可留空）</label><input v-model="add.account" placeholder="如 zhangsan；留空时可用编号登录" autocomplete="off" /></div>
-        <div class="fld"><label>邮箱（可选，登录名）</label><input v-model="add.email" placeholder="如 zhangsan@example.com" autocomplete="off" /></div>
-        <div class="fld"><label>手机号（可选，登录名）</label><input v-model="add.phone" placeholder="如 13800138000" autocomplete="off" /></div>
-        <div class="fld"><label>密码（可选，至少 8 位，账号/工号密码登录用）</label><input v-model="add.password" type="password" placeholder="留空可稍后设置" autocomplete="new-password" /></div>
-        <div class="fld"><label>姓名</label><input v-model="add.name" /></div>
-        <div class="fld"><label>{{ terms.group }}</label><input v-model="add.group_name" /></div>
+        <div class="fld"><label>编号（工号，必填）</label><input v-model="add.code" placeholder="如 A001" /></div>
+        <div class="fld"><label>姓名（必填）</label><input v-model="add.name" /></div>
+        <div class="fld"><label>{{ terms.group }}（选填）</label><input v-model="add.group_name" /></div>
+        <div class="fld"><label>账号（选填，账号密码登录用）</label><input v-model="add.account" placeholder="如 zhangsan；留空时可用编号登录" autocomplete="off" /></div>
+        <div class="fld"><label>密码（选填，至少 8 位，账号/工号密码登录用）</label><input v-model="add.password" type="password" placeholder="留空可稍后设置" autocomplete="new-password" /></div>
+        <div class="fld"><label>邮箱（选填，登录名）</label><input v-model="add.email" placeholder="如 zhangsan@example.com" autocomplete="off" /></div>
+        <div class="fld"><label>手机号（选填，登录名）</label><input v-model="add.phone" placeholder="如 13800138000" autocomplete="off" /></div>
         <button class="btn pri block" :disabled="busy || !add.code || !add.name" @click="addOne">确认新增</button>
         <button class="btn block" style="margin-top:8px;color:var(--muted)" @click="showAdd = false">取消</button>
       </div>
     </div>
 
-    <!-- 编辑成员 -->
-    <div v-if="edit" class="mask" @click.self="edit = null">
+    <!-- 编辑成员：表单弹窗不因点遮罩/空白关闭，防止拖动选字时误关丢失内容；必须点取消/保存 -->
+    <div v-if="edit" class="mask">
       <div class="sheet" style="max-height:90vh;overflow-y:auto"><div class="grab" /><h3 style="font-weight:800">编辑{{ terms.member }}</h3>
         <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 14px">{{ edit.name }} · {{ edit.code }}</div>
-        <div class="fld"><label>编号（工号）</label><input v-model="edit.code" /></div>
-        <div class="fld"><label>账号（账号密码登录用，可留空）</label><input v-model="edit.account" placeholder="如 zhangsan；留空时用编号登录" autocomplete="off" /></div>
-        <div class="fld"><label>邮箱（可选，登录名）</label><input v-model="edit.email" placeholder="如 zhangsan@example.com" autocomplete="off" /></div>
-        <div class="fld"><label>手机号（可选，登录名）</label><input v-model="edit.phone" placeholder="如 13800138000" autocomplete="off" /></div>
-        <div class="fld"><label>姓名</label><input v-model="edit.name" /></div>
-        <div class="fld"><label>{{ terms.group }}</label><input v-model="edit.group_name" /></div>
-        <div class="fld"><label>新密码（留空不修改，至少 8 位）</label><input v-model="edit.password" type="password" placeholder="留空则保持原密码" autocomplete="new-password" /></div>
+        <div class="fld"><label>编号（工号，必填）</label><input v-model="edit.code" /></div>
+        <div class="fld"><label>姓名（必填）</label><input v-model="edit.name" /></div>
+        <div class="fld"><label>{{ terms.group }}（选填）</label><input v-model="edit.group_name" /></div>
+        <div class="fld"><label>账号（选填，账号密码登录用）</label><input v-model="edit.account" placeholder="如 zhangsan；留空时用编号登录" autocomplete="off" /></div>
+        <div class="fld"><label>新密码（选填，留空不修改，至少 8 位）</label><input v-model="edit.password" type="password" placeholder="留空则保持原密码" autocomplete="new-password" /></div>
+        <div class="fld"><label>邮箱（选填，登录名）</label><input v-model="edit.email" placeholder="如 zhangsan@example.com" autocomplete="off" /></div>
+        <div class="fld"><label>手机号（选填，登录名）</label><input v-model="edit.phone" placeholder="如 13800138000" autocomplete="off" /></div>
         <button class="btn pri block" :disabled="savingEdit || !edit.code || !edit.name" @click="saveEdit">{{ savingEdit ? '保存中…' : '保存修改' }}</button>
+        <button class="btn block" style="margin-top:8px;color:var(--muted)" @click="edit = null">取消</button>
       </div>
     </div>
 
@@ -322,7 +345,7 @@ function downloadTemplate() {
         <div class="grab" />
         <h3 style="font-weight:800">{{ qrMember.name }} · {{ qrMember.code }}</h3>
         <div style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 8px">{{ qrMember.group_name }}</div>
-        <div v-if="qrMember.credential" class="qr-cred-box"><span class="qr-cred-label">查询码</span><b class="qr-cred-code num">{{ qrMember.credential }}</b></div>
+        <div v-if="qrMember.credential" class="qr-cred-box"><span class="qr-cred-label">查询码</span><b ref="qrCredEl" class="qr-cred-code num">{{ qrMember.credential }}</b><button type="button" class="qr-cred-copy" @click="copyQrCredential">复制</button></div>
         <div v-if="qrHint" class="entry-note" style="margin:0 0 12px">{{ qrHint }}</div>
         <div style="display:flex;justify-content:center;padding:6px 0 2px"><QrCode :value="qrMember.url" :size="196" /></div>
         <div ref="qrUrlEl" class="kbadge" style="word-break:break-all;margin:8px 0 14px;user-select:all;-webkit-user-select:all">{{ qrMember.url }}</div>
@@ -371,6 +394,28 @@ function downloadTemplate() {
       </div>
     </div>
 
+    <!-- 删除成员：二次确认并说明影响，点取消或确认才关闭 -->
+    <div v-if="deleteTarget" class="mask">
+      <div class="sheet del-sheet" role="dialog" aria-modal="true" aria-labelledby="del-member-title">
+        <div class="grab" />
+        <h3 id="del-member-title" style="font-weight:800">删除{{ terms.member }}</h3>
+        <div class="del-target">{{ deleteTarget.name }} · {{ deleteTarget.code }}<template v-if="deleteTarget.group_name"> · {{ deleteTarget.group_name }}</template></div>
+        <div class="del-warn">
+          <b>删除后会产生以下影响：</b>
+          <ul>
+            <li>该{{ terms.member }}的账号登录、查询码与个人码立即失效，不能再登录、查积分或兑换；</li>
+            <li>当前积分与全部积分流水会一并删除，并从排行榜、统计中移除，删除后不可恢复；</li>
+            <li>历史兑换记录与礼品出入库明细会保留作存档；</li>
+            <li>若还有待审核的兑换申请，需先到「兑换审核」处理后再删除。</li>
+          </ul>
+        </div>
+        <div class="del-actions">
+          <button class="btn gh block" :disabled="deleting" @click="deleteTarget = null">取消</button>
+          <button class="btn block del-confirm" :disabled="deleting" @click="confirmDelete">{{ deleting ? '删除中…' : '确认删除' }}</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 导入结果 -->
     <div v-if="importResult" class="mask" @click.self="importResult = null">
       <div class="sheet" style="max-height:86vh;overflow-y:auto">
@@ -390,3 +435,20 @@ function downloadTemplate() {
     </div>
   </Shell>
 </template>
+
+<style scoped>
+.del-sheet { max-width: 430px; }
+.del-target { font-size: calc(12px * var(--font-scale, 1)); color: var(--ink2); margin: 4px 0 12px; overflow-wrap: anywhere; }
+.del-warn { border: 1px solid color-mix(in srgb, var(--bad) 28%, var(--line)); background: color-mix(in srgb, var(--bad) 7%, var(--card)); border-radius: 12px; padding: 11px 12px; margin-bottom: 14px; font-size: calc(11.5px * var(--font-scale, 1)); line-height: 1.65; color: var(--ink2); }
+.del-warn b { display: block; color: var(--bad); margin-bottom: 4px; }
+.del-warn ul { margin: 0; padding-left: 18px; }
+.del-warn li + li { margin-top: 3px; }
+.del-actions { display: flex; gap: 8px; }
+.del-confirm { background: var(--bad); border-color: var(--bad); color: #fff; }
+.del-confirm:hover:not(:disabled) { background: color-mix(in srgb, var(--bad) 88%, #000); }
+.members-dl :deep(.dl-actions .btn.del-btn) { color: var(--bad); }
+@media (max-width: 767px) {
+  .members-dl :deep(.dl-actions) { flex-wrap: wrap; }
+  .members-dl :deep(.dl-actions .btn) { flex: 1 1 calc(33.333% - 4px); }
+}
+</style>

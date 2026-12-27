@@ -33,7 +33,7 @@ const cacheTTL = 24 * time.Hour
 
 var httpClient = &http.Client{Timeout: 5 * time.Second}
 
-// 发布仓库约定（app-release 规范：GitHub/Gitee 同名仓库 TechFunWay/<应用名>，
+// 发布仓库约定（app-release 技能：GitHub/Gitee 同名仓库 TechFunWay/<应用名>，
 // 每次发版两处都要建 Release 并传产物，fpk 附件名形如 techfunway-points-hub_v*_x86.fpk）。
 const (
 	giteeAPIURL   = "https://gitee.com/api/v5/repos/TechFunWay/points-hub/releases/latest"

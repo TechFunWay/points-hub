@@ -1,13 +1,43 @@
 let el = null;
-export function toast(msg, ms) {
-  if (el) el.remove();
-  el = document.createElement("div");
-  el.className = "toast";
-  el.textContent = msg;
-  document.body.appendChild(el);
-  const t = el;
-  const ttl = Number(ms) > 0 ? Number(ms) : 1900;
-  setTimeout(() => { if (t === el) { el = null; t.remove(); } }, ttl);
+let hideTimer = null;
+
+function clearToast() {
+  if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+  if (el) { el.remove(); el = null; }
+}
+
+// toast(msg, msOrOptions)：普通提示默认 1.9 秒自动消失；
+// 传 toastError(msg) 的「错误提示」默认常驻，必须由用户手动关闭（点右侧关闭按钮）。
+export function toast(msg, msOrOptions) {
+  clearToast();
+  const opts = msOrOptions && typeof msOrOptions === "object" ? msOrOptions : {};
+  const isError = opts.type === "error";
+  const box = document.createElement("div");
+  box.className = "toast" + (isError ? " toast-error" : "");
+  if (isError) box.setAttribute("role", "alert");
+  const text = document.createElement("span");
+  text.className = "toast-msg";
+  text.textContent = msg;
+  box.appendChild(text);
+  if (isError) {
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "toast-close";
+    close.setAttribute("aria-label", "关闭错误提示");
+    close.textContent = "关闭";
+    close.onclick = () => { if (el === box) clearToast(); };
+    box.appendChild(close);
+  }
+  document.body.appendChild(box);
+  el = box;
+  const ms = Number(msOrOptions);
+  const persistent = isError && opts.persist !== false;
+  const ttl = persistent ? 0 : (ms > 0 ? ms : (Number(opts.ms) > 0 ? Number(opts.ms) : 1900));
+  if (ttl > 0) hideTimer = setTimeout(() => { if (el === box) clearToast(); }, ttl);
+}
+
+export function toastError(msg, opts = {}) {
+  return toast(msg, Object.assign({ type: "error", persist: true }, opts));
 }
 
 // 复制文本：Clipboard API 只在 https 或 localhost 这类安全上下文可用，

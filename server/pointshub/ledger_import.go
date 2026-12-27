@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TechFunWay/fungo/core/audit"
 	"github.com/TechFunWay/fungo/core/businessconfig"
 	"github.com/TechFunWay/fungo/core/response"
 	"github.com/gin-gonic/gin"
@@ -231,6 +232,8 @@ func importLedgerRows(db *gorm.DB, c *gin.Context, r io.Reader) {
 		return
 	}
 
+	audit.Log(db, c, "pointshub_ledger_import", "ledger", 0,
+		fmt.Sprintf("导入积分流水：成功 %d 条，失败 %d 条", len(pendings), len(fails)))
 	response.Success(c, gin.H{"success": len(pendings), "failed": len(fails), "errors": fails})
 }
 

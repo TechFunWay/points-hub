@@ -5,7 +5,7 @@ import { call } from '../../api.js';
 import Icon from '../../components/Icon.vue';
 import QrCode from '../../components/QrCode.vue';
 import { printCard } from '../../print.js';
-import { toast } from '../../ui.js';
+import { toast, toastError } from '../../ui.js';
 import { info } from './store.js';
 
 const me = ref(null);
@@ -49,7 +49,7 @@ async function saveImage() {
     a.download = '我的二维码-' + (me.value ? me.value.code : '') + '.png';
     a.click();
     URL.revokeObjectURL(a.href);
-  } catch (e) { toast('保存失败，可长按二维码保存'); }
+  } catch (e) { toastError('保存失败，可长按二维码保存'); }
 }
 </script>
 

@@ -78,7 +78,7 @@ for PLATFORM in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64;
   if [ -d server/static/dist ]; then
     cp -R server/static/dist "${STAGE}/www"
   fi
-  # 平台入口脚本与二进制同目录：Windows 双击「启动.bat」才成立（规范 app-setup）。
+  # 平台入口脚本与二进制同目录：Windows 双击「启动.bat」才成立（技能 app-setup）。
   # 按平台分开放（2026-12-14 修）：此前 scripts/platform/* 全量塞进每个包，
   # mac/Linux 包里躺着 .bat、Windows 包里躺着 .sh，用户看着像装错了包。
   case "$GOOS" in
@@ -96,7 +96,9 @@ for PLATFORM in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64;
 
   cd "$BUILD_DIR"
   if [ "$GOOS" = "windows" ]; then
-    zip -qr "${OUTPUT_NAME}.zip" "${OUTPUT_NAME}"
+    # Info-ZIP 不为中文文件名置 UTF-8 标志位，Windows 资源管理器解压会乱码；
+    # 统一走 Python zipfile（与家族其他应用一致）。
+    ( cd "$ROOT_DIR" && python3 scripts/mkzip.py "$BUILD_DIR" "${OUTPUT_NAME}" )
   else
     COPYFILE_DISABLE=1 tar czf "${OUTPUT_NAME}.tar.gz" "${OUTPUT_NAME}"
   fi

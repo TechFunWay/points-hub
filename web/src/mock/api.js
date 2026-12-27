@@ -66,7 +66,6 @@ const PERM_DEFS = [
   { key: 'redemption.review', name: '审核与发放兑换' },
   { key: 'reward.manage', name: '维护权益与库存' },
   { key: 'config.edit', name: '修改业务配置与模板' },
-  { key: 'backup.manage', name: '备份与恢复' },
   { key: 'system.manage', name: '管理员与数据库迁移' },
 ];
 
@@ -219,8 +218,14 @@ export async function mockRequest(path, { method = 'GET', body, admin = false, m
   const [rawPath, search] = String(path).split('?');
   // 备份恢复页走应用管理代理路径；mock 内部仍用底座同款 /backups 契约。
   const p = rawPath.startsWith('/pointshub/admin/backups') ? rawPath.replace('/pointshub/admin/backups', '/backups') : rawPath;
+  // 备份与恢复仅超级管理员可用（mock 与真实后端同一口径）。
+  const backupOnlySuper = () => {
+    const a = adminOf();
+    return !!a && a.role === 'super';
+  };
   // 备份目录设置（mock）：真实后端是 /pointshub/admin/backup-dir。
   if (rawPath === '/pointshub/admin/backup-dir') {
+    if (!backupOnlySuper()) return fail(403, '只有超级管理员可以使用备份与恢复功能');
     const cur = () => db.settings.backup_dir || 'data/backups';
     const view = () => ({ dir: cur(), default_dir: 'data/backups', is_custom: cur() !== 'data/backups', fnos: false, candidates: [{ path: 'data/backups', label: '默认目录（数据目录下的 backups/）', kind: 'default' }], hint: '演示环境：切换仅影响显示。' });
     if (method === 'GET') return ok(view());
@@ -235,6 +240,7 @@ export async function mockRequest(path, { method = 'GET', body, admin = false, m
   const url = new URLSearchParams(search || '');
   const me = member ? memberOf() : null;
   const actor = admin ? adminOf() : null;
+  if (rawPath.startsWith('/pointshub/admin/backups') && !backupOnlySuper()) return fail(403, '只有超级管理员可以使用备份与恢复功能');
   if (member && !me) return fail(401, '请先查询身份');
   if (admin && !actor) return fail(401, '请先登录后台');
 
@@ -334,7 +340,7 @@ export async function mockRequest(path, { method = 'GET', body, admin = false, m
   }
   if (p === '/pointshub/me/redemptions' && method === 'GET') {
     const rows = db.redemptions.filter((r) => r.member_id === me.id).sort((a, b) => b.id - a.id);
-    return ok({ items: rows, total: rows.length });
+    return ok({ items: rows, total: rows.length, allowed_kinds: db.configs.reward_kinds || ['physical'] });
   }
   if (p === '/pointshub/me/redemptions' && method === 'POST') {
     const b = body || {};
@@ -528,7 +534,11 @@ export async function mockRequest(path, { method = 'GET', body, admin = false, m
     return ok(memberView(db, m));
   }
   if (p === '/pointshub/admin/ledger' && method === 'GET') {
-    let rows = [...db.ledger];
+    let rows = db.ledger.map((l) => {
+      const blocked = l.redemption_id != null || String(l.source || '').toLowerCase().startsWith('redeem');
+      const allowed = !blocked && ['admin_manual', 'admin_scan', 'import'].includes(l.source || '');
+      return { ...l, can_undo: allowed, undo_reason: blocked ? '该记录来自礼品兑换，关系到兑换单和礼品库存，不能直接撤销；请到「兑换审核」里处理对应兑换单' : (allowed ? '' : '该记录来源不支持直接撤销') };
+    });
     if (url.get('member_id')) rows = rows.filter((l) => l.member_id === Number(url.get('member_id')));
     if (url.get('category')) rows = rows.filter((l) => l.category === url.get('category'));
     if (url.get('negative_members') === '1') rows = rows.filter((l) => balanceOf(db, l.member_id) < 0);
@@ -536,6 +546,21 @@ export async function mockRequest(path, { method = 'GET', body, admin = false, m
     if (kw) rows = rows.filter((l) => (l.reason || '').includes(kw) || (db.members.find((m) => m.id === l.member_id) || {}).name?.includes(kw));
     rows.sort((a, b) => b.id - a.id);
     return ok(pageOf(rows, url, 20));
+  }
+  mt = p.match(/^\/pointshub\/admin\/ledger\/(\d+)$/);
+  if (mt && method === 'DELETE') {
+    const id = Number(mt[1]);
+    const idx = db.ledger.findIndex((l) => l.id === id);
+    if (idx < 0) return fail(404, '该记录不存在或已撤销，请刷新列表');
+    const l = db.ledger[idx];
+    const blocked = l.redemption_id != null || String(l.source || '').toLowerCase().startsWith('redeem');
+    if (blocked) return fail(422, '该记录来自礼品兑换，关系到兑换单和礼品库存，不能直接撤销；请到「兑换审核」里处理对应兑换单');
+    if (!['admin_manual', 'admin_scan', 'import'].includes(l.source || '')) return fail(422, '该记录来源不支持直接撤销');
+    const after = balanceOf(db, l.member_id) - l.delta;
+    if (after < 0 && !db.configs.allow_negative) return fail(422, `撤销后该成员余额会变成 ${after} 分；这笔积分已被使用，且当前配置不允许负分，请先处理相关兑换或到「业务配置」开启允许负分`);
+    const m = db.members.find((x) => x.id === l.member_id);
+    db.ledger.splice(idx, 1); saveDb();
+    return ok({ id: l.id, member_id: l.member_id, member_name: m ? m.name : '', delta: l.delta, balance: after });
   }
 
   // ---------- 管理端：权益 ----------
@@ -550,7 +575,7 @@ export async function mockRequest(path, { method = 'GET', body, admin = false, m
     const cost = Number(b.cost);
     if (!cost || cost <= 0) return fail(400, '所需积分必须为正整数');
     const kind = String(b.kind || 'physical');
-    if (!(db.configs.reward_kinds || []).includes(kind)) return fail(400, '该权益类型未在当前配置中启用：' + kind);
+    if (!(db.configs.reward_kinds || ['physical']).includes(kind)) return fail(400, '当前未启用「' + ({ physical: '实物', voucher: '券码', entitlement: '权益' }[kind] || kind) + '」类型，请到「业务配置 → 权益类型」勾选启用，或改选其他已启用类型');
     const stock = db.configs.stock_enabled ? (b.stock == null || b.stock === '' ? null : Math.max(0, Number(b.stock))) : null;
     const r = { id: db.seq.reward++, name, kind, image: String(b.image || ''), cost, stock, active: true, created_at: nowISO() };
     db.rewards.push(r); saveDb();

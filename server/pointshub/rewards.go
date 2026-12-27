@@ -1,6 +1,8 @@
 package pointshub
 
 import (
+	"fmt"
+	"github.com/TechFunWay/fungo/core/audit"
 	"strings"
 	"time"
 
@@ -19,6 +21,33 @@ type rewardPayload struct {
 	Stock *int   `json:"stock"`
 }
 
+var rewardKindLabels = map[string]string{"physical": "实物", "voucher": "券码", "entitlement": "权益"}
+
+// allowedRewardKinds 返回当前业务配置允许的权益类型；缺省只允许实物，与配置默认值一致。
+func allowedRewardKinds(db *gorm.DB) []string {
+	allowed := businessconfig.Strings(db, "reward_kinds")
+	if len(allowed) == 0 {
+		allowed = []string{"physical"}
+	}
+	return allowed
+}
+
+func rewardKindAllowed(allowed []string, kind string) bool {
+	for _, a := range allowed {
+		if a == kind {
+			return true
+		}
+	}
+	return false
+}
+
+func disabledRewardKindMessage(kind string) string {
+	if label, ok := rewardKindLabels[kind]; ok {
+		return "当前未启用「" + label + "」类型，请到「业务配置 → 权益类型」勾选启用，或改选其他已启用类型"
+	}
+	return "不支持的权益类型：" + kind
+}
+
 func (p rewardPayload) apply(db *gorm.DB, r *Reward) string {
 	name := strings.TrimSpace(p.Name)
 	if name == "" || len(name) > 128 {
@@ -31,18 +60,11 @@ func (p rewardPayload) apply(db *gorm.DB, r *Reward) string {
 	if kind == "" {
 		kind = "physical"
 	}
-	allowed := businessconfig.Strings(db, "reward_kinds")
-	if len(allowed) == 0 {
-		allowed = []string{"physical"}
-	}
-	ok := false
-	for _, a := range allowed {
-		if a == kind {
-			ok = true
-		}
-	}
-	if !ok {
-		return "该权益类型未在当前配置中启用：" + kind
+	// 已存在的礼品保留原类型时必须可继续编辑：配置收窄只限制新建或改类型，
+	// 不能把历史礼品变成「改个名字都保存不了」。
+	keepExistingKind := r.ID != 0 && kind == r.Kind
+	if !rewardKindAllowed(allowedRewardKinds(db), kind) && !keepExistingKind {
+		return disabledRewardKindMessage(kind)
 	}
 	stock := p.Stock
 	if businessconfig.Bool(db, "stock_enabled") {
@@ -143,7 +165,13 @@ func handleListRewards(db *gorm.DB) gin.HandlerFunc {
 		for i := range rows {
 			items = append(items, rewardView(&rows[i]))
 		}
-		response.SuccessPage(c, items, total, page, size)
+		response.Success(c, gin.H{
+			"items":         items,
+			"total":         total,
+			"page":          page,
+			"pageSize":      size,
+			"allowed_kinds": allowedRewardKinds(db),
+		})
 	}
 }
 
@@ -172,6 +200,11 @@ func handleCreateReward(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorInternal(c, "新增失败")
 			return
 		}
+		detail := "新增礼品 " + r.Name
+		if r.Stock != nil {
+			detail += fmt.Sprintf("，初始库存 %d", *r.Stock)
+		}
+		audit.Log(db, c, "pointshub_reward_create", "reward", r.ID, detail)
 		response.Success(c, rewardView(&r))
 	}
 }
@@ -191,6 +224,7 @@ func handleUpdateReward(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorBadRequest(c, "请求参数无效")
 			return
 		}
+		oldName := r.Name
 		oldStock, hadStock := 0, r.Stock != nil
 		if hadStock {
 			oldStock = *r.Stock
@@ -222,6 +256,11 @@ func handleUpdateReward(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorInternal(c, "更新失败")
 			return
 		}
+		name := r.Name
+		if oldName != "" && oldName != r.Name {
+			name = oldName + " → " + r.Name
+		}
+		audit.Log(db, c, "pointshub_reward_update", "reward", r.ID, "修改礼品 "+name)
 		response.Success(c, rewardView(&r))
 	}
 }
@@ -230,6 +269,11 @@ func handleUpdateReward(db *gorm.DB) gin.HandlerFunc {
 func handleDeleteReward(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := utils.Atoi(c.Param("id"), 0)
+		var rewardName string
+		var rw Reward
+		if db.First(&rw, id).Error == nil {
+			rewardName = rw.Name
+		}
 		var cnt int64
 		db.Model(&Redemption{}).Where("reward_id = ? AND status <> ?", id, "rejected").Count(&cnt)
 		if cnt > 0 {
@@ -241,10 +285,14 @@ func handleDeleteReward(db *gorm.DB) gin.HandlerFunc {
 				return e
 			}
 			return tx.Delete(&Reward{}, id).Error
-		}).Error; err != nil {
+		}); err != nil {
 			response.ErrorInternal(c, "删除失败")
 			return
 		}
+		if rewardName == "" {
+			rewardName = "礼品 #" + itoa(id)
+		}
+		audit.Log(db, c, "pointshub_reward_delete", "reward", uint(id), "删除礼品 "+rewardName)
 		response.Success(c, gin.H{"ok": true})
 	}
 }
@@ -299,6 +347,8 @@ func handleStockAdjust(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorInternal(c, "调整失败")
 			return
 		}
+		audit.Log(db, c, "pointshub_reward_stock", "reward", r.ID,
+			fmt.Sprintf("调整礼品 %s 库存 %+d，现有库存 %d（%s）", r.Name, req.Delta, nv, note))
 		response.Success(c, rewardView(&r))
 	}
 }

@@ -1,0 +1,51 @@
+/*
+ * Fungo 手机端软键盘标准样式（2026-12-27）
+ *
+ * 复制进应用入口（main.js / main.ts）并在应用原有样式之后 import；
+ * 与 utils/mobile-keyboard.js 配套使用，详见 docs/mobile-keyboard.md。
+ *
+ * 规则：
+ * - 页面壳固定在布局视口高度（--app-height），body 不滚动；
+ * - 键盘弹起只改变可视区覆盖范围，不重排整页、不隐藏元素；
+ * - 纵向滚动全部交给带 data-kb-scroll 的容器；
+ * - 浏览器把可视视口往下推时用 --kb-top 抵消，页面视觉位置不动。
+ */
+
+html {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
+body {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-height, 100dvh);
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#app {
+  height: 100%;
+  overflow: hidden;
+}
+
+html.kb-open body {
+  transform: translateY(var(--kb-top, 0px));
+}
+
+[data-kb-scroll] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-bottom: 16px;
+}
+
+html.kb-open [data-kb-scroll] {
+  scroll-padding-bottom: calc(var(--kb-height, 0px) + 16px);
+}

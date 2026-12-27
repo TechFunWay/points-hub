@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import Shell from './Shell.vue';
 import { call } from '../../api.js';
-import { toast } from '../../ui.js';
+import { toast, toastError } from '../../ui.js';
 import Icon from '../../components/Icon.vue';
 import DataList from '../../components/DataList.vue';
 
@@ -44,7 +44,7 @@ function pick(k) {
   driver.value = k; plan.value = null; result.value = null;
 }
 async function check() {
-  if (!dsn.value.trim()) return toast('请填写目标库连接串');
+  if (!dsn.value.trim()) return toastError('请填写目标库连接串');
   checking.value = true; plan.value = null; result.value = null;
   try { plan.value = await call('/pointshub/admin/migrate/plan', { method: 'POST', body: { driver: driver.value, dsn: dsn.value }, admin: true }); }
   catch (e) { /* toast 已提示 */ } finally { checking.value = false; }

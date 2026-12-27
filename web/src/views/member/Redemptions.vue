@@ -21,7 +21,7 @@ const shown = computed(() => (tab.value === 'all' ? rows.value : rows.value.filt
 // 兑换二维码：成员提交成功后生成，展示给管理员扫码确认；确认或驳回后即失效。
 const qrOpen = ref(null);
 function qrPayload(r) {
-  return appPublicBase() + '/#/r/' + (r.qr_token || '');
+  return r.qr_url || (appPublicBase() + '/#/r/' + (r.qr_token || ''));
 }
 
 onMounted(async () => {

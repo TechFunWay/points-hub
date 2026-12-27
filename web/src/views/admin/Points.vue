@@ -5,7 +5,7 @@ import Shell from './Shell.vue';
 import DataList from '../../components/DataList.vue';
 import Icon from '../../components/Icon.vue';
 import { call, upload, downloadFile } from '../../api.js';
-import { toast } from '../../ui.js';
+import { toast, toastError, confirmSheet } from '../../ui.js';
 import { terms } from '../../terms.js';
 import { takeAdminScannedMember } from '../../utils/adminScan.js';
 import jsQR from 'jsqr';
@@ -38,6 +38,7 @@ const reasons = ref([]);
 
 const showAdd = ref(false);
 const busy = ref(false);
+const undoingId = ref(0);
 const tagInput = ref('');
 const importResult = ref(null);
 const form = ref({ member_id: '', reward: true, category: '', amount: '10', reason: '', tags: [] });
@@ -136,7 +137,7 @@ function toggleFilter() {
 }
 function applyFilter() {
   if (draft.value.from && draft.value.to && draft.value.from > draft.value.to) {
-    return toast('开始日期不能晚于结束日期');
+    return toastError('开始日期不能晚于结束日期');
   }
   applied.value = { ...draft.value };
   page.value = 1;
@@ -369,7 +370,7 @@ async function resolveScan(raw, fromCamera = false) {
   } finally { scanBusy.value = false; }
 }
 function useScannedMember(m) {
-  if (!m || !m.id) { toast('未识别到成员，请重试'); return; }
+  if (!m || !m.id) { toastError('未识别到成员，请重试'); return; }
   openAdd();
   form.value.member_id = m.id;
   memberQuery.value = m.name + '（' + m.code + '）';
@@ -415,7 +416,7 @@ async function scanFromImage(e) {
 function addTag() {
   const t = tagInput.value.trim().replace(/[,，]/g, '');
   if (!t) return;
-  if (form.value.tags.length >= 6) return toast('最多 6 个标签');
+  if (form.value.tags.length >= 6) return toastError('最多 6 个标签');
   if (!form.value.tags.includes(t)) form.value.tags.push(t);
   tagInput.value = '';
 }
@@ -428,9 +429,9 @@ function onTagKey(e) {
 }
 
 async function submit() {
-  if (!form.value.member_id) return toast('请从下拉中选择' + terms.value.member);
+  if (!form.value.member_id) return toastError('请从下拉中选择' + terms.value.member);
   const n = Number(form.value.amount);
-  if (!n || n < 1) return toast('分值需为 1-100000 的正整数');
+  if (!n || n < 1) return toastError('分值需为 1-100000 的正整数');
   busy.value = true;
   try {
     const d = await call('/pointshub/admin/ledger', {
@@ -492,6 +493,24 @@ function fmtTime(t) {
 }
 function memberName(r) { return r.member_name || '已删除成员'; }
 
+async function undoRow(r) {
+  if (!r.can_undo) return toastError(r.undo_reason || '该记录不能直接撤销');
+  const change = r.delta > 0 ? '+' + r.delta : String(r.delta);
+  const detail = r.reason ? '\n备注：' + r.reason : '';
+  const ok = await confirmSheet(
+    '撤销这条' + terms.value.points + '记录',
+    memberName(r) + ' ' + change + ' 分（' + (r.category || '未分类') + '）' + detail + '\n撤销后这条记录会从流水与余额中移除，且不可恢复。',
+    '确认撤销'
+  );
+  if (!ok) return;
+  undoingId.value = r.id;
+  try {
+    const d = await call('/pointshub/admin/ledger/' + r.id, { method: 'DELETE', admin: true });
+    toast('已撤销，' + (d.member_name || memberName(r)) + ' 当前余额 ' + d.balance + ' 分');
+    await Promise.all([load(), loadMembers()]);
+  } catch (e) { /* toast 已提示 */ } finally { undoingId.value = 0; }
+}
+
 const cols = computed(() => [
   { key: 'member', label: terms.value.member, role: 'title' },
   { key: 'change', label: '积分变化', role: 'status' },
@@ -499,6 +518,7 @@ const cols = computed(() => [
   { key: 'reason', label: '备注', class: 'col-reason' },
   { key: 'tags', label: '标签' },
   { key: 'occurred_at', label: '时间', mobile: 'hide' },
+  { key: 'actions', label: '操作', role: 'actions', align: 'center', width: '84px' },
 ]);
 </script>
 
@@ -601,6 +621,9 @@ const cols = computed(() => [
           <span v-else class="dash">—</span>
         </template>
         <template #cell-occurred_at="{ row: r }"><span class="time-text num">{{ fmtTime(r.occurred_at) }}</span></template>
+        <template #cell-actions="{ row: r }">
+          <button class="btn gh sm undo-btn" :disabled="undoingId === r.id" :title="r.can_undo ? '撤销这条录错的记录' : (r.undo_reason || '不可撤销')" @click="undoRow(r)">{{ undoingId === r.id ? '撤销中…' : '撤销' }}</button>
+        </template>
       </DataList>
 
       <div class="pager" v-if="total > size">
@@ -616,7 +639,7 @@ const cols = computed(() => [
       <div class="sheet points-sheet">
         <div class="grab" />
         <h3 class="sheet-title">添加{{ terms.points }}记录</h3>
-        <div class="sheet-sub">录入后不可修改；正负分分别记入奖励与处罚流水</div>
+        <div class="sheet-sub">录错可在流水列表点「撤销」纠正；正负分分别记入奖励与处罚流水</div>
 
         <div class="pform">
           <div class="fld">
@@ -806,6 +829,7 @@ const cols = computed(() => [
 }
 .dash { color: var(--muted); }
 .time-text { font-size: calc(13px * var(--font-scale, 1)); font-weight: 600; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.undo-btn { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 30%, var(--line)); white-space: nowrap; }
 .taglist { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .ptag { display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; border-radius: 999px; background: var(--b50); color: var(--b600); font-size: calc(10.5px * var(--font-scale, 1)); line-height: 1.6; font-weight: 600; white-space: nowrap; }
 .ptag.more { background: var(--card2); color: var(--muted); }
