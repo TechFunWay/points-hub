@@ -158,6 +158,8 @@ export function installMobileKeyboard(options = {}) {
 
   function padContainer(container) {
     if (!container || padded.has(container)) return;
+    // 弹窗/底部抽屉已由 html.kb-open .mask 整体抬到键盘上方，再补键盘高度会多出一大截空白
+    if (container.closest && container.closest('.mask')) return;
     const inline = container.style.getPropertyValue('padding-bottom');
     const priority = container.style.getPropertyPriority('padding-bottom');
     const base = parseFloat(window.getComputedStyle(container).paddingBottom) || 0;

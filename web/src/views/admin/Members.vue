@@ -10,8 +10,8 @@ import { printCard } from '../../print.js';
 import { terms } from '../../terms.js';
 import { siteName } from '../../site.js';
 import { appPublicBase } from '../../appBase.js';
+import { usePagedList } from '../../utils/usePagedList.js';
 
-const rows = ref([]);
 const kw = ref('');
 const neg = ref(false);
 const showAdd = ref(false);
@@ -20,10 +20,15 @@ const add = ref({ code: '', account: '', email: '', phone: '', name: '', group_n
 const edit = ref(null);
 const savingEdit = ref(false);
 const busy = ref(false);
-const page = ref(1);
 const size = 10;
-const total = ref(0);
-const loading = ref(false);
+const { rows, total, page, loading, load, flip: flipPage } = usePagedList({
+  size,
+  fetchPage(targetPage) {
+    let url = `/pointshub/admin/members?page=${targetPage}&size=${size}&q=` + encodeURIComponent(kw.value);
+    if (neg.value) url += '&negative=1';
+    return call(url, { admin: true });
+  },
+});
 const cols = computed(() => [
   { key: 'member', label: terms.value.member, role: 'title' },
   { key: 'account', label: '账号', mobile: 'hide' },
@@ -34,16 +39,6 @@ const cols = computed(() => [
   { key: 'actions', label: '操作', role: 'actions', align: 'center' },
 ]);
 
-async function load() {
-  loading.value = true;
-  try {
-    let url = `/pointshub/admin/members?page=${page.value}&size=${size}&q=` + encodeURIComponent(kw.value);
-    if (neg.value) url += '&negative=1';
-    const d = await call(url, { admin: true });
-    rows.value = d.items || [];
-    total.value = d.total || 0;
-  } catch (e) { rows.value = []; total.value = 0; } finally { loading.value = false; }
-}
 // 轻入口方式：决定入口码形态与扫码后是否直登，所有二维码文案都跟随该配置。
 const credMode = ref('query_code');
 async function loadCredMode() {
@@ -68,7 +63,7 @@ const qrHow = computed(() => {
 
 onMounted(() => { load(); loadCredMode(); });
 function search() { page.value = 1; load(); }
-function flip(n) { page.value = Math.max(1, Math.min(Math.ceil(total.value / size) || 1, page.value + n)); load(); }
+function flip(n) { flipPage(n); }
 // 余额按正负着色：正数绿色、负数红色、0 保持中性。
 function balanceStyle(n) {
   if (n < 0) return 'color:var(--bad);font-weight:800';
@@ -282,8 +277,8 @@ function downloadTemplate() {
       <div class="pager" v-if="total > size">
         <span>共 {{ total }} 人 · 第 {{ page }} / {{ Math.ceil(total / size) }} 页</span>
         <div style="display:flex;gap:6px">
-          <button class="btn gh sm" :disabled="page <= 1" @click="flip(-1)">上一页</button>
-          <button class="btn gh sm" :disabled="page >= Math.ceil(total / size)" @click="flip(1)">下一页</button>
+          <button type="button" class="btn gh sm" :disabled="loading || page <= 1" @click="flip(-1)">上一页</button>
+          <button type="button" class="btn gh sm" :disabled="loading || page >= Math.ceil(total / size)" @click="flip(1)">下一页</button>
         </div>
       </div>
     </div>

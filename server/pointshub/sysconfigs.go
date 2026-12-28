@@ -28,6 +28,9 @@ const (
 	sysKeyTerms         = "terms"
 	sysKeyLoginCaptcha  = "login_captcha_required"
 	sysKeyAllowRegister = "allow_register"
+	// 审计记录保留策略（系统配置，系统自动执行）：天数与条数均为 0 表示不限制。
+	sysKeyAuditRetentionDays  = "audit_retention_days"
+	sysKeyAuditRetentionCount = "audit_retention_count"
 	// 外观默认值：用户没有设置个人偏好（或某一项留空）时使用这三项。
 	sysKeyDisplayMode = "display_mode"
 	sysKeyFontScale   = "font_scale"
@@ -67,6 +70,24 @@ func sysBool(db *gorm.DB, key string, def bool) bool {
 		return false
 	}
 	return def
+}
+
+// auditRetentionDays 返回当前生效的审计记录保留天数：未单独设置时沿用原日志保留天数（默认 30 天）。
+func auditRetentionDays(db *gorm.DB) int {
+	if n := sysInt(db, sysKeyAuditRetentionDays, -1); n >= 0 {
+		return n
+	}
+	if n := sysInt(db, "log_retention_days", 30); n >= 0 {
+		return n
+	}
+	return 30
+}
+
+func auditRetentionCount(db *gorm.DB) int {
+	if n := sysInt(db, sysKeyAuditRetentionCount, 0); n > 0 {
+		return n
+	}
+	return 0
 }
 
 func sysSet(db *gorm.DB, key, value string) error {
@@ -109,17 +130,19 @@ func systemConfigView(db *gorm.DB) gin.H {
 		}
 	}
 	return gin.H{
-		sysKeySiteName:      sysGet(db, sysKeySiteName, "积分管家"),
-		sysKeySessionHour:   sysInt(db, sysKeySessionHour, 12),
-		sysKeyPwdMinLen:     sysInt(db, sysKeyPwdMinLen, 6),
-		sysKeyLogLevel:      sysGet(db, sysKeyLogLevel, "info"),
-		sysKeyLangPreset:    sysGet(db, sysKeyLangPreset, "general"),
-		sysKeyLoginCaptcha:  loginCaptchaRequired(db),
-		sysKeyAllowRegister: sysBool(db, sysKeyAllowRegister, false),
-		sysKeyTerms:         terms,
-		sysKeyDisplayMode:   systemDisplayMode(db),
-		sysKeyFontScale:     systemFontScale(db),
-		sysKeyBrandColor:    systemBrandColor(db),
+		sysKeySiteName:            sysGet(db, sysKeySiteName, "积分管家"),
+		sysKeySessionHour:         sysInt(db, sysKeySessionHour, 12),
+		sysKeyPwdMinLen:           sysInt(db, sysKeyPwdMinLen, 6),
+		sysKeyLogLevel:            sysGet(db, sysKeyLogLevel, "info"),
+		sysKeyLangPreset:          sysGet(db, sysKeyLangPreset, "general"),
+		sysKeyLoginCaptcha:        loginCaptchaRequired(db),
+		sysKeyAllowRegister:       sysBool(db, sysKeyAllowRegister, false),
+		sysKeyAuditRetentionDays:  auditRetentionDays(db),
+		sysKeyAuditRetentionCount: auditRetentionCount(db),
+		sysKeyTerms:               terms,
+		sysKeyDisplayMode:         systemDisplayMode(db),
+		sysKeyFontScale:           systemFontScale(db),
+		sysKeyBrandColor:          systemBrandColor(db),
 		// 运维/关于分组只读展示：真实运行参数，避免页面上写死一份假数据。
 		"data_dir": config.C.DataDir,
 		"port":     config.C.Port,
@@ -153,6 +176,7 @@ func handleSystemConfigsUpdate(db *gorm.DB) gin.HandlerFunc {
 			changedKeys = append(changedKeys, item.Key)
 		}
 		var termsToSync map[string]string
+		retentionChanged := false
 		for _, item := range req.Items {
 			switch item.Key {
 			case sysKeySiteName:
@@ -239,6 +263,22 @@ func handleSystemConfigsUpdate(db *gorm.DB) gin.HandlerFunc {
 					return
 				}
 				pending = append(pending, pair{item.Key, normalizeBrandColor(s)})
+			case sysKeyAuditRetentionDays:
+				n, ok := readStrictInt(item.Value)
+				if !ok || n < 0 || n > 36500 {
+					response.ErrorBadRequest(c, "审计记录保留天数需为 0-36500 之间的整数（0 表示永久保留）")
+					return
+				}
+				pending = append(pending, pair{item.Key, itoa(n)})
+				retentionChanged = true
+			case sysKeyAuditRetentionCount:
+				n, ok := readStrictInt(item.Value)
+				if !ok || n < 0 || n > 100000000 {
+					response.ErrorBadRequest(c, "审计记录保留条数需为 0-100000000 之间的整数（0 表示不限制）")
+					return
+				}
+				pending = append(pending, pair{item.Key, itoa(n)})
+				retentionChanged = true
 			default:
 				response.ErrorBadRequest(c, "未知系统配置项："+item.Key)
 				return
@@ -264,8 +304,24 @@ func handleSystemConfigsUpdate(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		audit.Log(db, c, "pointshub_system_config_update", "config", 0, "修改系统配置："+strings.Join(changedKeys, "、"))
+		if retentionChanged {
+			// 保存审计保留策略后立即按新规则自动清理一次，无需等每日定时任务。
+			audit.RunCleanup(db)
+		}
 		response.Success(c, systemConfigView(db))
 	}
+}
+
+// readStrictInt 只接受 JSON 整数；小数、字符串与 null 都判为非法，避免保留策略被静默截断。
+func readStrictInt(raw json.RawMessage) (int, bool) {
+	if len(raw) == 0 || strings.TrimSpace(string(raw)) == "null" {
+		return 0, false
+	}
+	var n int
+	if err := json.Unmarshal(raw, &n); err != nil {
+		return 0, false
+	}
+	return n, true
 }
 
 func readInt(raw json.RawMessage) int {

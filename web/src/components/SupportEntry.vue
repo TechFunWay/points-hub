@@ -72,8 +72,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.sup-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; padding: 6px 10px; font-size: 12px; border: 1px solid color-mix(in srgb, #e8a33d 40%, transparent); background: color-mix(in srgb, #e8a33d 12%, var(--card)); border-radius: 10px; }
-.sup-banner-txt { min-width: 0; color: var(--ink2); }
+.sup-banner { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; padding: 3px 10px; font-size: 12px; line-height: 1.5; border: 1px solid color-mix(in srgb, #e8a33d 40%, transparent); background: color-mix(in srgb, #e8a33d 12%, var(--card)); border-radius: 8px; }
+.sup-banner-txt { min-width: 0; color: var(--ink2); line-height: 1.5; }
 .sup-link { border: 0; background: transparent; padding: 0; font: inherit; font-weight: 700; color: var(--b500); cursor: pointer; }
-.sup-banner-x { flex-shrink: 0; width: 22px; height: 22px; border: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
+.sup-banner-x { flex-shrink: 0; width: 20px; height: 20px; border: 0; background: transparent; color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer; }
 </style>

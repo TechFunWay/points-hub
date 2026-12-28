@@ -18,7 +18,11 @@ const thumbs = { physical: ['cup', '#6366f1', '#a855f7'], voucher: ['ticket', '#
 function thumb(r) { return thumbs[r.kind] || thumbs.physical; }
 const total = computed(() => (sel.value ? sel.value.cost * qty.value : 0));
 const left = computed(() => balance.value - total.value);
+const stockLimited = computed(() => sel.value != null && sel.value.stock != null);
+const stockLow = computed(() => stockLimited.value && sel.value.stock <= 5);
+const qtyMaxed = computed(() => stockLimited.value && qty.value >= sel.value.stock);
 function open(r) { if (!r.can_redeem) return; sel.value = r; qty.value = 1; remark.value = ''; }
+function incQty() { if (qtyMaxed.value) return; qty.value++; }
 async function submit() {
   busy.value = true;
   try {
@@ -60,8 +64,12 @@ async function submit() {
     </div>
     <div style="height:16px"></div>
 <div v-if="sel" class="mask" @click.self="sel = null">
-      <div class="sheet"><div class="grab"></div><h3 style="font-size:calc(16px * var(--font-scale, 1));font-weight:800">{{ sel.name }}</h3><div class="sdesc" style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 12px">提交后积分立即冻结，管理员通过后发放；被驳回自动返还</div>
-        <div class="srow"><span>兑换数量</span><span style="display:flex;align-items:center;gap:2px;border:1.5px solid var(--line);border-radius:11px;overflow:hidden"><button class="btn sm" style="width:32px;height:32px;padding:0" @click="qty = qty > 1 ? qty - 1 : 1">−</button><b class="num" style="min-width:38px;text-align:center">{{ qty }}</b><button class="btn sm" style="width:32px;height:32px;padding:0" @click="qty++">＋</button></span></div>
+      <div class="sheet"><div class="grab"></div><h3 style="font-size:calc(16px * var(--font-scale, 1));font-weight:800">{{ sel.name }}</h3><div class="sdesc" style="font-size:calc(11px * var(--font-scale, 1));color:var(--muted);margin:4px 0 10px">提交后积分立即冻结，管理员通过后发放；被驳回自动返还</div>
+        <div class="srow stock-row" role="status">
+          <span class="stock-row-label">当前库存 <em v-if="stockLow" class="stock-low-tag">库存紧张</em></span>
+          <b class="num stock-val" :class="!stockLimited ? 'is-open' : (stockLow ? 'is-low' : 'is-limited')">{{ stockLimited ? sel.stock : '不限量' }}<small v-if="stockLimited">件</small></b>
+        </div>
+        <div class="srow"><span>兑换数量</span><span style="display:flex;align-items:center;gap:2px;border:1.5px solid var(--line);border-radius:11px;overflow:hidden"><button class="btn sm" style="width:32px;height:32px;padding:0" @click="qty = qty > 1 ? qty - 1 : 1">−</button><b class="num" style="min-width:38px;text-align:center">{{ qty }}</b><button class="btn sm" style="width:32px;height:32px;padding:0" :disabled="qtyMaxed" @click="incQty">＋</button></span></div>
         <div class="srow"><span>所需积分</span><b class="num">{{ total }}</b></div>
         <div class="srow"><span>我的余额</span><b class="num" style="color:var(--ok)">{{ balance }}</b></div>
         <div class="fld" style="margin-top:10px"><label>备注（可选）</label><input v-model="remark" placeholder="如代领人、期望领取时间" /></div>
@@ -72,3 +80,13 @@ async function submit() {
     </div>
   </MemberLayout>
 </template>
+
+<style scoped>
+.stock-row-label{display:inline-flex;align-items:center;gap:6px}
+.stock-low-tag{font-style:normal;padding:2px 6px;border-radius:999px;background:var(--badbg);color:var(--bad);font-size:calc(10px * var(--font-scale,1));font-weight:800;white-space:nowrap}
+.stock-val{font-size:calc(16px * var(--font-scale,1));font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stock-val small{margin-left:2px;font-size:calc(11px * var(--font-scale,1));font-weight:700}
+.stock-val.is-limited{color:var(--warn)}
+.stock-val.is-low{color:var(--bad)}
+.stock-val.is-open{color:var(--ok)}
+</style>

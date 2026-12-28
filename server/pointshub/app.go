@@ -189,6 +189,7 @@ func setupAppAdminRoutes(api *gin.RouterGroup, db *gorm.DB) {
 	auditLogs := admin.Group("", requireAdmin(db, "audit.view"))
 	auditLogs.GET("/audit-logs", handleAuditLogs(db))
 	auditLogs.GET("/audit-logs/export", handleExportAuditLogs(db))
+	auditLogs.POST("/audit-logs/cleanup", handleCleanupAuditLogs(db))
 
 	// 备份恢复：复用底座同一批处理器（含整目录数据包与上传恢复），
 	// 仅超级管理员可用；其他管理员即使旧数据里残留 backup.manage 也一律拒绝。

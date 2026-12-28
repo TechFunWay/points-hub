@@ -45,8 +45,8 @@ a{color:inherit;text-decoration:none}
 .chip.on{background:var(--b600);border-color:var(--b600);color:#fff}
 .ggrid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
 .gift{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden;text-align:left;width:100%}
-.gthumb{aspect-ratio:4 / 3;height:auto;position:relative;display:flex;align-items:center;justify-content:center;background:linear-gradient(150deg,var(--g1),var(--g2))}
-.gthumb svg{width:42px;height:42px;color:#fff;filter:drop-shadow(0 8px 16px rgba(0,0,0,.3))}
+.gthumb{position:relative;width:100%;height:0;padding-top:75%;overflow:hidden;background:linear-gradient(150deg,var(--g1),var(--g2))}
+.gthumb svg{position:absolute;left:50%;top:50%;width:42px;height:42px;transform:translate(-50%,-50%);color:#fff;filter:drop-shadow(0 8px 16px rgba(0,0,0,.3))}
 .gmeta{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
 .gtag{font-size:calc(9px * var(--font-scale, 1));font-weight:800;padding:2px 7px;border-radius:7px;background:var(--card2);color:var(--ink2);white-space:nowrap}
 .gbody{padding:11px 12px 12px}.gbody b{font-size:calc(12.5px * var(--font-scale, 1));display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -69,7 +69,7 @@ html[data-mode=dark] .tabbar button.on{background:var(--card2)}
 .fld input,.fld select,.fld textarea{width:100%;background:var(--card2);border:1.5px solid var(--line);border-radius:12px;padding:11px 13px;font-size:calc(16px * var(--font-scale, 1));outline:none}
 .fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--b500);background:var(--card);box-shadow:0 0 0 4px color-mix(in srgb,var(--b500) 12%,transparent)}
 .mask{position:fixed;inset:0;background:rgba(6,10,22,.5);backdrop-filter:blur(3px);z-index:40;display:flex;align-items:flex-end;justify-content:center}
-.sheet{width:100%;max-width:520px;background:var(--card);border-radius:24px 24px 0 0;padding:20px 20px calc(16px + env(safe-area-inset-bottom,10px));animation:rise .28s cubic-bezier(.2,.8,.25,1)}
+.sheet{width:100%;max-width:520px;max-height:90vh;max-height:90dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--card);border-radius:24px 24px 0 0;padding:20px 20px calc(16px + env(safe-area-inset-bottom,10px));animation:rise .28s cubic-bezier(.2,.8,.25,1)}
 @keyframes rise{from{transform:translateY(60px);opacity:.5}}
 .srow{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line2);font-size:calc(12.5px * var(--font-scale, 1))}
 .sumrow{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 16px;padding:12px 14px;background:var(--b50);border-radius:12px}
@@ -263,7 +263,7 @@ html[data-mode=dark] .sumrow{background:var(--card2)}
 .qr-tip{font-size:calc(11px * var(--font-scale, 1));color:var(--muted);line-height:1.7;text-align:center;margin:14px 0 14px;max-width:280px}
 .qr-acts{display:flex;gap:8px;width:100%}
 .qr-acts .btn{flex:1}
-.gthumb .gimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.gthumb .gimg{position:absolute;top:0;left:0;right:0;bottom:0;width:100%;height:100%;object-fit:cover;display:block}
 .mockhint{margin-top:14px;padding:9px 11px;border-radius:10px;border:1px dashed var(--line);background:var(--card2);font-size:calc(10.5px * var(--font-scale, 1));color:var(--muted);line-height:1.7;text-align:center}
 
 /* 基础按钮补内边距：此前裸 .btn.pri 只有文字大小，看起来像链接 */
@@ -486,6 +486,9 @@ html[data-mode=dark] .mood-line{background:var(--card);color:var(--ink2);border-
 }
 
 
-/* 手机端软键盘标准：键盘弹起时弹窗/底部抽屉留在键盘上方，内部自己滚动（fungo docs/mobile-keyboard.md） */
-html.kb-open .mask{padding-bottom:calc(var(--kb-height, 0px) + env(safe-area-inset-bottom, 10px))}
-html.kb-open .sheet{max-height:calc(var(--kb-view-height, var(--app-height, 100dvh)) - 12px);overflow-y:auto}
+/* 手机端软键盘标准：键盘弹起时弹窗/底部抽屉铺满可视区域到屏幕底部，内容区自己滚动。
+   键盘上方可能因输入法/浏览器存在透明预留带，抽屉背景一直铺到屏幕底部才不会露出半透明遮罩块。 */
+html.kb-open .mask{padding-bottom:0}
+@media (max-width:900px){
+  html.kb-open .sheet{height:calc(100% - 12px);max-height:none !important;padding-bottom:calc(var(--kb-height, 0px) + 16px + env(safe-area-inset-bottom, 10px));overflow-y:auto !important}
+}

@@ -11,7 +11,7 @@ import { versionWithV } from '../../updates.js';
 
 // 系统配置管「系统本身」：站点、文案语言包、外观、安全、运维、关于。
 // 一条配置一行，点「修改」在弹窗里改值；业务规则（积分、兑换）在业务配置里。
-const f = ref({ site_name: '积分管家', admin_session_hours: 12, admin_password_min_length: 6, log_level: 'info', login_captcha_required: true, allow_register: false, display_mode: 'auto', font_scale: '1', brand_color: 'ink' });
+const f = ref({ site_name: '积分管家', admin_session_hours: 12, admin_password_min_length: 6, log_level: 'info', login_captcha_required: true, allow_register: false, audit_retention_days: 30, audit_retention_count: 0, display_mode: 'auto', font_scale: '1', brand_color: 'ink' });
 const lang = ref({ ...terms.value });
 const langPreset = ref('custom');
 const loading = ref(true);
@@ -51,6 +51,8 @@ const rows = computed(() => [
   { key: 'admin_password_min_length', group: '安全', name: '管理员密码最小长度', desc: '新建或修改管理员密码时校验', type: 'number', value: f.value.admin_password_min_length + ' 位', min: 6, max: 32 },
   { key: 'login_captcha_required', group: '安全', name: '登录需要验证码', desc: '关闭后管理员、成员与查询码登录都不再校验图形验证码；失败锁定与限流仍然生效', type: 'bool', value: f.value.login_captcha_required === false ? '不需要' : '需要' },
   { key: 'allow_register', group: '安全', name: '是否允许注册', desc: '允许后，未绑定应用账号的飞牛账号可创建新账号；关闭时只能绑定已有账号，会提示未开放注册功能', type: 'bool', labels: [[true, '允许'], [false, '不允许']], value: f.value.allow_register === true ? '允许' : '不允许' },
+  { key: 'audit_retention_days', group: '审计', name: '审计记录保留天数', desc: '系统启动时及每日自动清理超过该天数的审计记录；保存后立即生效并清理一次，填 0 表示永久保留', type: 'number', unit: '天', value: Number(f.value.audit_retention_days) > 0 ? f.value.audit_retention_days + ' 天' : '永久保留', min: 0, max: 36500 },
+  { key: 'audit_retention_count', group: '审计', name: '审计记录保留条数', desc: '系统只保留最新指定条数的审计记录，超出部分自动删除；保存后立即生效并清理一次，填 0 表示不限制；与保留天数同时设置时两项都生效', type: 'number', unit: '条', value: Number(f.value.audit_retention_count) > 0 ? f.value.audit_retention_count + ' 条' : '不限制', min: 0, max: 100000000 },
   { key: 'log_level', group: '运维', name: '日志级别', desc: '排查问题时可临时调成调试', type: 'level', value: levelLabel() },
   { key: 'data_dir', group: '运维', name: '数据目录', desc: 'SQLite 数据库与备份所在位置', value: f.value.data_dir || './data' },
   { key: 'timezone', group: '运维', name: '时区', desc: '流水与报表按此时区统计', value: f.value.timezone || 'Asia/Shanghai' },
@@ -128,11 +130,12 @@ async function save() {
       toast('站点名称已保存');
     } else if (t === 'number') {
       const n = Number(draft.value);
-      if (!Number.isFinite(n) || n < editing.value.min || n > editing.value.max) {
-        return toastError(editing.value.name + '需在 ' + editing.value.min + '-' + editing.value.max + ' 之间');
+      if (!Number.isFinite(n) || !Number.isInteger(n) || n < editing.value.min || n > editing.value.max) {
+        return toastError(editing.value.name + '需为 ' + editing.value.min + '-' + editing.value.max + ' 之间的整数');
       }
       await put([{ key: editing.value.key, value: n }]);
-      toast(editing.value.name + '已保存');
+      const autoClean = ['audit_retention_days', 'audit_retention_count'].includes(editing.value.key);
+      toast(editing.value.name + '已保存' + (autoClean ? '，超出保留范围的审计记录已自动清理' : ''));
     } else if (t === 'level') {
       await put([{ key: 'log_level', value: draft.value }]);
       toast('日志级别已保存');
@@ -149,7 +152,7 @@ async function save() {
   <Shell>
     <div class="pane">
       <div class="pane-h"><h3>系统配置</h3><span class="pill ok">{{ rows.length }} 项 · 一条配置一行</span></div>
-      <div class="hintline">外观三项是<strong>系统默认值</strong>：成员与管理员都能在各自「个人中心 → 外观偏好」按账号单独设置并覆盖，未设置时自动继承这里；文案语言包与安全运维也在这里统一维护。积分、兑换等业务规则请到 <router-link to="/a/config">业务配置</router-link>。</div>
+      <div class="hintline">外观三项是<strong>系统默认值</strong>：成员与管理员都能在各自「个人中心 → 外观偏好」按账号单独设置并覆盖，未设置时自动继承这里；文案语言包与安全运维也在这里统一维护；审计记录保留天数与条数保存后由系统自动清理，无需手动清理。积分、兑换等业务规则请到 <router-link to="/a/config">业务配置</router-link>。</div>
       <DataList :columns="cols" :rows="rows" row-key="key" :loading="loading" empty-text="暂无系统配置">
         <template #cell-name="{ row: r }">
           <b style="color:var(--ink)">{{ r.name }}</b>
@@ -177,7 +180,7 @@ async function save() {
         </template>
 
         <template v-else-if="editing.type === 'number'">
-          <div class="fld"><label>数值（{{ editing.min }}-{{ editing.max }}）</label><input v-model="draft" inputmode="numeric" /></div>
+          <div class="fld"><label>{{ editing.unit ? editing.name + '（' + editing.min + '-' + editing.max + ' ' + editing.unit + '）' : '数值（' + editing.min + '-' + editing.max + '）' }}</label><input v-model="draft" inputmode="numeric" /></div>
         </template>
 
         <template v-else-if="editing.type === 'level'">

@@ -15,7 +15,7 @@
 .ahead{height:60px;background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(16px);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 clamp(24px,2vw,40px);position:relative;flex:none;z-index:8}
 .crumb{font-size:calc(10.5px * var(--font-scale, 1));color:var(--muted);font-weight:600}.crumb b{display:block;font-size:calc(15px * var(--font-scale, 1));color:var(--ink);font-weight:800;margin-top:2px}
 .auser{display:flex;align-items:center;gap:9px;padding:5px 11px 5px 5px;border:1px solid var(--line);border-radius:11px;background:var(--card)}.ua{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--b600),var(--hero3));color:#fff;display:flex;align-items:center;justify-content:center;font-size:calc(11px * var(--font-scale, 1));font-weight:800}
-.main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:26px clamp(24px,2vw,40px) 44px;width:100%;min-width:0}
+.main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:16px clamp(24px,2vw,40px) 44px;width:100%;min-width:0}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:18px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;position:relative;overflow:hidden}
 .kpi:after{content:"";position:absolute;width:110px;height:110px;border-radius:50%;background:color-mix(in srgb,var(--kc) 9%,transparent);right:-38px;bottom:-52px}
@@ -35,8 +35,6 @@
 .table th{text-align:left;color:var(--muted);font-size:calc(11.5px * var(--font-scale, 1));font-weight:800;padding:10px 14px;background:var(--card2);border-bottom:1px solid var(--line)}
 .table td{padding:12px 14px;border-bottom:1px solid var(--line2);color:var(--ink2)}
 .table tr:last-child td{border-bottom:none}
-.table th+th,.table td+td{border-left:1px solid var(--line2)}
-.table th+th{border-left-color:var(--line)}
 .table .who{display:flex;align-items:center;gap:9px}.table .who b{color:var(--ink);font-weight:700;display:block;font-size:calc(13.5px * var(--font-scale, 1))}.table .who span{font-size:calc(11px * var(--font-scale, 1));color:var(--muted)}
 .kbadge{font-size:calc(11.5px * var(--font-scale, 1));color:var(--muted);font-family:ui-monospace,monospace}
 .cfrow{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 18px;border-bottom:1px solid var(--line2);flex-wrap:wrap}.cfrow:last-child{border:none}
@@ -60,7 +58,7 @@
   .nlogo{justify-content:center;padding:2px 0 18px}
   .nitem{justify-content:center;padding:11px 0}
   .aform{grid-template-columns:1fr}
-  .main{padding:22px 24px 40px}
+  .main{padding:16px 24px 40px}
   .kpis{grid-template-columns:repeat(2,1fr)}
 }
 
@@ -105,7 +103,7 @@
 .thumb{width:42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(140deg,var(--g1,#6366f1),var(--g2,#a855f7))}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .imgpick{display:flex;gap:12px;align-items:center;margin-bottom:14px}
-.imgprev{width:160px;aspect-ratio:4 / 3;border-radius:14px;overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(140deg,var(--g1,#6366f1),var(--g2,#a855f7))}
+.imgprev{width:160px;height:120px;border-radius:14px;overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(140deg,var(--g1,#6366f1),var(--g2,#a855f7))}
 .imgprev img{width:100%;height:100%;object-fit:cover;display:block}
 .audit-who{display:flex;align-items:center;gap:11px;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--card2);margin-bottom:10px}
 .audit-who b{display:block;font-size:calc(13px * var(--font-scale, 1))}
@@ -256,10 +254,11 @@ html[data-mode=dark] .qr-cred-label,html[data-mode=dark] .qr-cred-code{color:var
   .cred-sheet{border-radius:24px;max-width:440px}
 }
 
-/* 新增成员弹窗：PC 上居中展示，手机端仍为底部抽屉 */
+/* 新增成员弹窗：手机端底部抽屉自身限高可滚动，PC 上居中展示 */
+.add-member-sheet{max-height:90vh;max-height:90dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 @media (min-width:769px){
   .add-member-mask{align-items:center}
-  .add-member-sheet{border-radius:24px;max-height:90vh;max-height:90dvh;overflow-y:auto}
+  .add-member-sheet{border-radius:24px}
 }
 
 /* 系统配置输入框 */

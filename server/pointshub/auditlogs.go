@@ -1,11 +1,13 @@
 package pointshub
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/TechFunWay/fungo/core/audit"
 	"github.com/TechFunWay/fungo/core/database"
 	"github.com/TechFunWay/fungo/core/response"
 	"github.com/TechFunWay/fungo/core/utils"
@@ -57,6 +59,7 @@ var auditActionLabels = map[string]string{
 	"pointshub_system_config_update":    "修改系统配置",
 	"pointshub_template_import":         "导入场景模板",
 	"pointshub_migrate_run":             "执行数据库迁移",
+	"pointshub_audit_cleanup":           "清理审计记录",
 	"backup_dir_update":                 "修改备份目录",
 	"backup_create":                     "创建备份",
 	"backup_restore":                    "恢复备份",
@@ -96,6 +99,7 @@ var auditTargetLabels = map[string]string{
 	"backup":     "备份",
 	"user":       "账号",
 	"api":        "接口",
+	"audit_log":  "审计记录",
 }
 
 func auditActionLabel(action string) string {
@@ -215,5 +219,227 @@ func handleExportAuditLogs(db *gorm.DB) gin.HandlerFunc {
 			cells = append(cells, []utils.CSVCell{txt(r.CreatedAt), txt(who), txt(r.ActionLabel), txt(target), txt(r.Detail), txt(r.IP)})
 		}
 		utils.WriteCSVCells(c, utils.ExportFilename("审计记录_"+time.Now().Format("20060102"), "csv"), cells)
+	}
+}
+
+type auditCleanupRequest struct {
+	Mode      string `json:"mode"`
+	StartDate string `json:"start_date"`
+	EndDate   string `json:"end_date"`
+	Days      int    `json:"days"`
+	Keep      int    `json:"keep"`
+	DryRun    bool   `json:"dry_run"`
+}
+
+type auditCleanupSpec struct {
+	mode         string
+	start        time.Time
+	endExclusive time.Time
+	cutoff       time.Time
+	startLabel   string
+	endLabel     string
+	days         int
+	keep         int
+}
+
+type auditCleanupPlan struct {
+	totalBefore int64
+	matched     int64
+	thresholdID uint
+}
+
+const (
+	auditCleanupMaxDays = 36500
+	auditCleanupMaxKeep = 100000000
+)
+
+func parseAuditCleanupRequest(req auditCleanupRequest, now time.Time) (auditCleanupSpec, error) {
+	spec := auditCleanupSpec{mode: strings.TrimSpace(req.Mode)}
+	loc := now.Location()
+	switch spec.mode {
+	case "all":
+		return spec, nil
+	case "range":
+		startRaw := strings.TrimSpace(req.StartDate)
+		endRaw := strings.TrimSpace(req.EndDate)
+		if startRaw == "" || endRaw == "" {
+			return spec, errors.New("请选择开始日期和结束日期")
+		}
+		start, err := time.ParseInLocation("2006-01-02", startRaw, loc)
+		if err != nil {
+			return spec, errors.New("开始日期格式不正确，请使用 YYYY-MM-DD")
+		}
+		end, err := time.ParseInLocation("2006-01-02", endRaw, loc)
+		if err != nil {
+			return spec, errors.New("结束日期格式不正确，请使用 YYYY-MM-DD")
+		}
+		if end.Before(start) {
+			return spec, errors.New("开始日期不能晚于结束日期")
+		}
+		spec.start = start
+		spec.endExclusive = end.AddDate(0, 0, 1)
+		spec.startLabel = start.Format("2006-01-02")
+		spec.endLabel = end.Format("2006-01-02")
+		return spec, nil
+	case "keep_days":
+		if req.Days < 1 || req.Days > auditCleanupMaxDays {
+			return spec, errors.New("保留天数需为 1 到 36500 之间的整数")
+		}
+		spec.days = req.Days
+		spec.cutoff = now.AddDate(0, 0, -req.Days)
+		return spec, nil
+	case "keep_count":
+		if req.Keep < 0 || req.Keep > auditCleanupMaxKeep {
+			return spec, errors.New("保留条数需为不小于 0 的整数")
+		}
+		spec.keep = req.Keep
+		return spec, nil
+	default:
+		return spec, errors.New("不支持的清理方式")
+	}
+}
+
+func (s auditCleanupSpec) deleteQuery(tx *gorm.DB, plan auditCleanupPlan) *gorm.DB {
+	switch s.mode {
+	case "all":
+		return tx.Where("id > 0")
+	case "range":
+		return tx.Where("created_at >= ? AND created_at < ?", s.start, s.endExclusive)
+	case "keep_days":
+		return tx.Where("created_at < ?", s.cutoff)
+	case "keep_count":
+		if s.keep == 0 {
+			return tx.Where("id > 0")
+		}
+		if plan.thresholdID == 0 {
+			return tx.Where("id < 0")
+		}
+		return tx.Where("id < ?", plan.thresholdID)
+	default:
+		return tx.Where("id < 0")
+	}
+}
+
+func (s auditCleanupSpec) detail(deleted int64) string {
+	switch s.mode {
+	case "all":
+		return fmt.Sprintf("清空全部审计记录，删除 %d 条", deleted)
+	case "range":
+		return fmt.Sprintf("按时间段清理审计记录（%s 至 %s），删除 %d 条", s.startLabel, s.endLabel, deleted)
+	case "keep_days":
+		return fmt.Sprintf("保留最近 %d 天审计记录，删除 %d 条", s.days, deleted)
+	case "keep_count":
+		return fmt.Sprintf("保留最近 %d 条审计记录，删除 %d 条", s.keep, deleted)
+	default:
+		return fmt.Sprintf("清理审计记录，删除 %d 条", deleted)
+	}
+}
+
+func buildAuditCleanupPlan(db *gorm.DB, spec auditCleanupSpec) (auditCleanupPlan, error) {
+	var plan auditCleanupPlan
+	if err := db.Model(&database.AuditLog{}).Count(&plan.totalBefore).Error; err != nil {
+		return plan, err
+	}
+	switch spec.mode {
+	case "all":
+		plan.matched = plan.totalBefore
+	case "range":
+		if err := db.Model(&database.AuditLog{}).Where("created_at >= ? AND created_at < ?", spec.start, spec.endExclusive).Count(&plan.matched).Error; err != nil {
+			return plan, err
+		}
+	case "keep_days":
+		if err := db.Model(&database.AuditLog{}).Where("created_at < ?", spec.cutoff).Count(&plan.matched).Error; err != nil {
+			return plan, err
+		}
+	case "keep_count":
+		if spec.keep == 0 {
+			plan.matched = plan.totalBefore
+			break
+		}
+		if int64(spec.keep) >= plan.totalBefore {
+			break
+		}
+		var ids []uint
+		if err := db.Model(&database.AuditLog{}).Order("id DESC").Limit(spec.keep).Pluck("id", &ids).Error; err != nil {
+			return plan, err
+		}
+		if len(ids) == 0 {
+			plan.matched = plan.totalBefore
+			break
+		}
+		plan.thresholdID = ids[len(ids)-1]
+		if err := db.Model(&database.AuditLog{}).Where("id < ?", plan.thresholdID).Count(&plan.matched).Error; err != nil {
+			return plan, err
+		}
+	}
+	return plan, nil
+}
+
+// handleCleanupAuditLogs 清理审计记录：仅超级管理员可用，支持清空全部、按时间段、
+// 保留最近 N 天、保留最近 N 条；清理动作本身会留一条审计记录。dry_run 仅统计不删除。
+func handleCleanupAuditLogs(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		// 无论预览还是真正清理，都由本处理器决定是否写审计；预览不写，避免统计请求污染审计记录。
+		c.Set("audit_logged", true)
+		if c.GetString("role") != "super" {
+			response.ErrorForbidden(c, "只有超级管理员可以清理审计记录")
+			return
+		}
+		var req auditCleanupRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			response.ErrorBadRequest(c, "请求参数不正确，请检查清理方式与数值")
+			return
+		}
+		now := time.Now()
+		spec, err := parseAuditCleanupRequest(req, now)
+		if err != nil {
+			response.ErrorBadRequest(c, err.Error())
+			return
+		}
+
+		if req.DryRun {
+			plan, err := buildAuditCleanupPlan(db, spec)
+			if err != nil {
+				response.ErrorInternal(c, "统计待清理审计记录失败，请重试")
+				return
+			}
+			response.Success(c, gin.H{
+				"mode":             spec.mode,
+				"matched":          plan.matched,
+				"total_before":     plan.totalBefore,
+				"total_after":      plan.totalBefore - plan.matched,
+				"cleanup_log_kept": plan.matched > 0,
+				"dry_run":          true,
+			})
+			return
+		}
+
+		var totalBefore, totalAfter, deleted int64
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			plan, err := buildAuditCleanupPlan(tx, spec)
+			if err != nil {
+				return err
+			}
+			totalBefore = plan.totalBefore
+			res := spec.deleteQuery(tx, plan).Delete(&database.AuditLog{})
+			if res.Error != nil {
+				return res.Error
+			}
+			deleted = res.RowsAffected
+			if deleted > 0 {
+				audit.Log(tx, c, "pointshub_audit_cleanup", "audit_log", 0, spec.detail(deleted))
+			}
+			return tx.Model(&database.AuditLog{}).Count(&totalAfter).Error
+		}); err != nil {
+			response.ErrorInternal(c, "清理审计记录失败，请重试")
+			return
+		}
+		response.Success(c, gin.H{
+			"mode":             spec.mode,
+			"deleted":          deleted,
+			"total_before":     totalBefore,
+			"total_after":      totalAfter,
+			"cleanup_log_kept": deleted > 0,
+		})
 	}
 }

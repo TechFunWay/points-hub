@@ -159,8 +159,8 @@ watch(() => route.path, () => { drawer.value = false; menuOpen.value = false; if
             <button class="upd-banner-x" type="button" aria-label="关闭更新提示" @click="dismissUpdateBanner">×</button>
           </div>
         </div>
-        <!-- 支持作者只对首次注册的超级管理员渲染，普通管理员与普通用户完全不可见 -->
-        <SupportEntry v-if="me.role === 'super'" scope="admin" /><slot />
+        <!-- 支持作者横幅只在首页（数据概览）渲染；仅首次注册的超级管理员可见，普通管理员与普通用户完全不可见 -->
+        <SupportEntry v-if="me.role === 'super' && route.path === '/a/overview'" scope="admin" /><slot />
       </div>
     </div>
   </div>

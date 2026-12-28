@@ -8,16 +8,19 @@ import { call, upload, downloadFile } from '../../api.js';
 import { toast, toastError, confirmSheet } from '../../ui.js';
 import { terms } from '../../terms.js';
 import { takeAdminScannedMember } from '../../utils/adminScan.js';
+import { usePagedList } from '../../utils/usePagedList.js';
 import jsQR from 'jsqr';
 
 const router = useRouter();
 
 // 页面 = 积分流水列表；录入收进「添加记录」弹窗，避免表单长期占满首屏。
-const rows = ref([]);
-const total = ref(0);
-const page = ref(1);
 const size = 20;
-const loading = ref(false);
+const { rows, total, page, loading, load, flip: flipPage } = usePagedList({
+  size,
+  fetchPage(targetPage) {
+    return call('/pointshub/admin/ledger?' + ledgerParams(true, targetPage), { admin: true });
+  },
+});
 const tab = ref('all'); // all | plus | minus
 const sort = ref('newest');
 const filterOpen = ref(false);
@@ -107,10 +110,10 @@ function onDocClick(e) {
 onMounted(() => document.addEventListener('click', onDocClick));
 onUnmounted(() => { document.removeEventListener('click', onDocClick); stopCamera(); });
 
-function ledgerParams(withPage) {
+function ledgerParams(withPage, targetPage = page.value) {
   const params = new URLSearchParams();
   if (withPage) {
-    params.set('page', String(page.value));
+    params.set('page', String(targetPage));
     params.set('size', String(size));
   }
   params.set('sort', sort.value);
@@ -121,14 +124,6 @@ function ledgerParams(withPage) {
   return params.toString();
 }
 
-async function load() {
-  loading.value = true;
-  try {
-    const d = await call('/pointshub/admin/ledger?' + ledgerParams(true), { admin: true });
-    rows.value = d.items || [];
-    total.value = d.total || 0;
-  } catch (e) { rows.value = []; total.value = 0; } finally { loading.value = false; }
-}
 
 function onSort() { page.value = 1; load(); }
 function toggleFilter() {
@@ -191,7 +186,7 @@ onMounted(() => {
 });
 
 function pickTab(t) { tab.value = t; page.value = 1; load(); }
-function flip(n) { page.value = Math.max(1, Math.min(Math.ceil(total.value / size) || 1, page.value + n)); load(); }
+function flip(n) { flipPage(n); }
 
 const categoryOptions = computed(() => {
   const names = categories.value.map((c) => c.name);
@@ -629,8 +624,8 @@ const cols = computed(() => [
       <div class="pager" v-if="total > size">
         <span>共 {{ total }} 条 · 第 {{ page }} / {{ Math.ceil(total / size) }} 页</span>
         <div style="display:flex;gap:6px">
-          <button class="btn gh sm" :disabled="page <= 1" @click="flip(-1)">上一页</button>
-          <button class="btn gh sm" :disabled="page >= Math.ceil(total / size)" @click="flip(1)">下一页</button>
+          <button type="button" class="btn gh sm" :disabled="loading || page <= 1" @click="flip(-1)">上一页</button>
+          <button type="button" class="btn gh sm" :disabled="loading || page >= Math.ceil(total / size)" @click="flip(1)">下一页</button>
         </div>
       </div>
     </div>
@@ -782,7 +777,7 @@ const cols = computed(() => [
 </template>
 
 <style scoped>
-.points-top { position: sticky; top: 60px; z-index: 7; background: var(--bg); padding-bottom: 10px; }
+.points-top { position: sticky; top: -16px; z-index: 7; background: var(--bg); padding-bottom: 10px; }
 .points-bar { display: flex; flex-direction: column; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; }
 .points-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .ph-actions { display: flex; align-items: center; gap: 6px; }
@@ -879,10 +874,13 @@ const cols = computed(() => [
 .sheet-actions .btn { min-width: 96px; }
 
 @media (max-width: 900px) {
-  .points-top { top: 52px; }
+  .points-top { top: -16px; }
   .points-bar { padding: 10px 12px; }
   .filters { grid-template-columns: 1fr 1fr; }
   .filter-actions { grid-column: 1 / -1; justify-content: flex-end; }
+}
+@media (max-width: 767px) {
+  .points-top { top: -14px; }
 }
 @media (max-width: 430px) {
   .filters { grid-template-columns: 1fr; }
@@ -902,10 +900,10 @@ const cols = computed(() => [
 
 /* 管理端扫码识别成员 */
 .scan-sheet { max-width: 460px; }
-.scan-box { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 300px; margin-bottom: 8px; border-radius: 14px; overflow: hidden; background: #0b101c; display: flex; align-items: center; justify-content: center; color: #cbd5e1; }
+.scan-box { position: relative; width: 100%; height: 260px; max-height: 300px; margin-bottom: 8px; border-radius: 14px; overflow: hidden; background: #0b101c; display: flex; align-items: center; justify-content: center; color: #cbd5e1; }
 .scan-video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .scan-ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px; text-align: center; font-size: calc(12px * var(--font-scale, 1)); line-height: 1.6; }
-.scan-frame { position: absolute; left: 50%; top: 50%; width: 56%; aspect-ratio: 1; border: 2px solid rgba(255,255,255,.9); border-radius: 14px; transform: translate(-50%, -50%); box-shadow: 0 0 0 999px rgba(0, 0, 0, .25); pointer-events: none; }
+.scan-frame { position: absolute; left: 50%; top: 50%; width: 56%; height: 0; padding-top: 56%; border: 2px solid rgba(255,255,255,.9); border-radius: 14px; transform: translate(-50%, -50%); box-shadow: 0 0 0 999px rgba(0, 0, 0, .25); pointer-events: none; }
 .scan-status { margin: 0 0 8px; font-size: calc(11.5px * var(--font-scale, 1)); line-height: 1.6; color: var(--bad); }
 .scan-tip { font-size: calc(11px * var(--font-scale, 1)); line-height: 1.7; color: var(--muted); }
 .scan-manual { display: flex; gap: 8px; }

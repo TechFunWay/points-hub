@@ -355,10 +355,10 @@ async function scanFromImage(e) {
 <style scoped>
 /* 管理端扫码核销（与积分录入的扫码弹窗同款样式） */
 .scan-sheet { max-width: 460px; }
-.scan-box { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 300px; margin-bottom: 8px; border-radius: 14px; overflow: hidden; background: #0b101c; display: flex; align-items: center; justify-content: center; color: #cbd5e1; }
+.scan-box { position: relative; width: 100%; height: 260px; max-height: 300px; margin-bottom: 8px; border-radius: 14px; overflow: hidden; background: #0b101c; display: flex; align-items: center; justify-content: center; color: #cbd5e1; }
 .scan-video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .scan-ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px; text-align: center; font-size: calc(12px * var(--font-scale, 1)); line-height: 1.6; }
-.scan-frame { position: absolute; left: 50%; top: 50%; width: 56%; aspect-ratio: 1; border: 2px solid rgba(255,255,255,.9); border-radius: 14px; transform: translate(-50%, -50%); box-shadow: 0 0 0 999px rgba(0, 0, 0, .25); pointer-events: none; }
+.scan-frame { position: absolute; left: 50%; top: 50%; width: 56%; height: 0; padding-top: 56%; border: 2px solid rgba(255,255,255,.9); border-radius: 14px; transform: translate(-50%, -50%); box-shadow: 0 0 0 999px rgba(0, 0, 0, .25); pointer-events: none; }
 .scan-status { margin: 0 0 8px; font-size: calc(11.5px * var(--font-scale, 1)); line-height: 1.6; color: var(--bad); }
 .scan-tip { font-size: calc(11px * var(--font-scale, 1)); line-height: 1.7; color: var(--muted); }
 .scan-manual { display: flex; gap: 8px; }

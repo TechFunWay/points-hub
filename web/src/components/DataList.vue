@@ -41,7 +41,7 @@ function keyOf(row, i) {
             <slot :name="'cell-' + c.key" :row="row" :index="i">{{ row[c.key] }}</slot>
           </td>
         </tr>
-        <tr v-if="loading"><td :colspan="columns.length" class="dl-state">{{ loadingText }}</td></tr>
+        <tr v-if="loading && !rows.length"><td :colspan="columns.length" class="dl-state">{{ loadingText }}</td></tr>
         <tr v-else-if="!rows.length"><td :colspan="columns.length" class="dl-state">{{ emptyText }}</td></tr>
       </tbody>
     </table>
@@ -69,7 +69,7 @@ function keyOf(row, i) {
           <slot :name="'cell-' + actionsCol.key" :row="row" :index="i" :mobile="true" />
         </div>
       </article>
-      <div v-if="loading" class="dl-empty">{{ loadingText }}</div>
+      <div v-if="loading && !rows.length" class="dl-empty">{{ loadingText }}</div>
       <div v-else-if="!rows.length" class="dl-empty">{{ emptyText }}</div>
     </div>
   </div>
