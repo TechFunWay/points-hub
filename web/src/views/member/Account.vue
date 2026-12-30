@@ -39,7 +39,7 @@ async function save() {
     const d = await call('/pointshub/me/account', { method: 'PUT', body, member: true });
     fill(d);
     pw.value = ''; pw2.value = '';
-    await loadMemberMe();
+    await loadMemberMe({ force: true });
     toast('已保存');
   } catch (e) { /* call 已提示 */ } finally { busy.value = false; }
 }

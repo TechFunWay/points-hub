@@ -9,6 +9,8 @@ ARG GIT_COMMIT=unknown
 ARG NODE_IMAGE=node:22-alpine
 ARG GO_IMAGE=golang:1.26-alpine
 ARG RUNTIME_IMAGE=alpine:3.20
+# Go 模块代理：默认官方；本机直连 proxy.golang.org 不通时可传 https://goproxy.cn,direct
+ARG GOPROXY=https://proxy.golang.org,direct
 
 FROM ${NODE_IMAGE} AS frontend
 WORKDIR /src/web
@@ -23,6 +25,7 @@ ARG VERSION
 ARG APK_MIRROR=
 ARG BUILD_TIME
 ARG GIT_COMMIT
+ARG GOPROXY
 # apk 源按实际 Alpine 版本重写（不同基础镜像的仓库域名与版本号不同：3.20 是 dl-cdn，3.25 是 cdn）
 RUN if [ -n "$APK_MIRROR" ]; then \
       V="$(cut -d. -f1,2 /etc/alpine-release)"; \
@@ -35,7 +38,7 @@ COPY server/go.mod server/go.sum ./
 # 所以由 build-docker-multi.sh 以命名上下文 fungo=../fungo 带进来，这里放到 /fungo
 # （对应 replace 的 ../../fungo，从 /src/server 解析就是 /fungo）。
 COPY --from=fungo / /fungo
-RUN go mod download
+RUN GOPROXY=${GOPROXY} go mod download
 COPY server/ ./
 RUN CGO_ENABLED=1 go build \
     -ldflags "-s -w -X github.com/TechFunWay/fungo/core/version.Version=${VERSION} -X github.com/TechFunWay/fungo/core/version.AppName=techfunway-points-hub -X github.com/TechFunWay/fungo/core/version.BuildTime=${BUILD_TIME} -X github.com/TechFunWay/fungo/core/version.GitCommit=${GIT_COMMIT}" \

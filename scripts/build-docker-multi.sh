@@ -27,6 +27,8 @@ EXTRA_ARGS=()
 [ -n "${NODE_IMAGE:-}" ] && EXTRA_ARGS+=(--build-arg "NODE_IMAGE=${NODE_IMAGE}")
 [ -n "${GO_IMAGE:-}" ] && EXTRA_ARGS+=(--build-arg "GO_IMAGE=${GO_IMAGE}")
 [ -n "${RUNTIME_IMAGE:-}" ] && EXTRA_ARGS+=(--build-arg "RUNTIME_IMAGE=${RUNTIME_IMAGE}")
+[ -n "${GOPROXY:-}" ] && EXTRA_ARGS+=(--build-arg "GOPROXY=${GOPROXY}")
+[ -n "${APK_MIRROR:-}" ] && EXTRA_ARGS+=(--build-arg "APK_MIRROR=${APK_MIRROR}")
 if [ -n "${HTTPS_PROXY:-}" ]; then EXTRA_ARGS+=(--build-arg "HTTPS_PROXY=${HTTPS_PROXY}" --build-arg "HTTP_PROXY=${HTTP_PROXY:-${HTTPS_PROXY}}"); fi
 
 # 本地 replace 指向同级的 fungo 底座：用命名上下文把它带进构建，Dockerfile 里 COPY --from=fungo

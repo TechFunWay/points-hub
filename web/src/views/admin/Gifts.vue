@@ -139,13 +139,13 @@ const cols = computed(() => [
       <DataList :columns="cols" :rows="rows" row-key="id" :loading="loading" :empty-text="'暂无' + terms.reward + '，点右上新增'">
         <template #cell-image="{ row: r }">
           <span class="gift-cover gift-thumb" :style="r.image ? '' : '--g1:#6366f1;--g2:#a855f7'" @click="openDetail(r)">
-            <img v-if="r.image" :src="assetUrl(r.image)" :alt="r.name" />
+            <img v-if="r.image" :src="assetUrl(r.image)" :alt="r.name" loading="lazy" decoding="async" />
             <Icon v-else :name="r.kind === 'physical' ? 'cup' : r.kind === 'voucher' ? 'ticket' : 'shield'" style="width:30px;height:30px;color:#fff" />
           </span>
         </template>
         <template #mobile-cover="{ row: r }">
           <span class="gift-cover gift-thumb gift-cover-mobile" :style="r.image ? '' : '--g1:#6366f1;--g2:#a855f7'" @click="openDetail(r)">
-            <img v-if="r.image" :src="assetUrl(r.image)" :alt="r.name" />
+            <img v-if="r.image" :src="assetUrl(r.image)" :alt="r.name" loading="lazy" decoding="async" />
             <Icon v-else :name="r.kind === 'physical' ? 'cup' : r.kind === 'voucher' ? 'ticket' : 'shield'" style="width:34px;height:34px;color:#fff" />
           </span>
         </template>
@@ -205,7 +205,7 @@ const cols = computed(() => [
         <div class="grab" />
         <div class="gd-head">
           <span class="gd-thumb" :style="detail.reward.image ? '' : '--g1:#6366f1;--g2:#a855f7'">
-            <img v-if="detail.reward.image" :src="assetUrl(detail.reward.image)" :alt="detail.reward.name" />
+            <img v-if="detail.reward.image" :src="assetUrl(detail.reward.image)" :alt="detail.reward.name" decoding="async" />
             <Icon v-else :name="detail.reward.kind === 'physical' ? 'cup' : detail.reward.kind === 'voucher' ? 'ticket' : 'shield'" style="width:24px;height:24px;color:#fff" />
           </span>
           <div class="gd-title">

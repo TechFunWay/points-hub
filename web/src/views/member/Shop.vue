@@ -4,9 +4,9 @@ import { call } from '../../api.js';
 import Icon from '../../components/Icon.vue';
 import MemberLayout from './MemberLayout.vue';
 import { toast } from '../../ui.js';
-import { info, loadMemberMe } from './store.js';
+import { info, memberMe, loadMemberMe } from './store.js';
 import { assetUrl } from '../../utils/assetUrl.js';
-const items = ref([]); const balance = ref(0); const sel = ref(null); const qty = ref(1); const remark = ref(''); const busy = ref(false);
+const items = ref([]); const balance = ref(memberMe.value ? memberMe.value.balance : 0); const sel = ref(null); const qty = ref(1); const remark = ref(''); const busy = ref(false);
 const kw = ref(''); const kind = ref('all');
 const kinds = [['all', '全部'], ['physical', '实物'], ['voucher', '券码'], ['entitlement', '权益']];
 const shown = computed(() => items.value.filter((r) => (kind.value === 'all' || r.kind === kind.value) && (!kw.value.trim() || r.name.includes(kw.value.trim()))));
@@ -31,7 +31,7 @@ async function submit() {
     // 提交成功要停久一点，让成员看清"积分已冻结、等审核"这件事。
     if (d.status === 'approved') toast('兑换成功，积分与库存已扣减', 4200);
     else toast('申请已提交，积分已冻结；到「我的兑换」打开兑换二维码给管理员扫码确认，驳回会自动返还', 5000);
-    const [x, me] = await Promise.all([call('/pointshub/me/rewards', { member: true }), loadMemberMe()]);
+    const [x, me] = await Promise.all([call('/pointshub/me/rewards', { member: true }), loadMemberMe({ force: true })]);
     items.value = x.items || []; balance.value = me.balance;
   } catch (e) { /* toast 已提示 */ } finally { busy.value = false; }
 }
@@ -48,7 +48,7 @@ async function submit() {
     <div class="pad ggrid">
       <button class="gift" v-for="r in shown" :key="r.id" @click="open(r)" :disabled="!r.can_redeem">
         <div class="gthumb" :style="'--g1:' + thumb(r)[1] + ';--g2:' + thumb(r)[2]">
-          <img v-if="r.image" class="gimg" :src="assetUrl(r.image)" :alt="r.name" />
+          <img v-if="r.image" class="gimg" :src="assetUrl(r.image)" :alt="r.name" loading="lazy" decoding="async" />
           <template v-else><Icon :name="thumb(r)[0]" style="width:42px;height:42px;color:#fff" /></template>
         </div>
         <div class="gbody">

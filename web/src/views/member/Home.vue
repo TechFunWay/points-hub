@@ -1,15 +1,16 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { onMounted } from 'vue';
 import { call } from '../../api.js';
 import Icon from '../../components/Icon.vue';
 import MemberLayout from './MemberLayout.vue';
-import { info } from './store.js';
-const me = ref(null); const flows = ref([]);
+import { info, memberMe, recentFlows, loadMemberMe } from './store.js';
+const me = memberMe; const flows = recentFlows;
 onMounted(async () => {
-  me.value = await call('/pointshub/me', { member: true });
-  info.value.terms = info.value.terms || {};
-  const l = await call('/pointshub/me/ledger?size=3', { member: true });
-  flows.value = l.items || [];
+  loadMemberMe().catch(() => {});
+  try {
+    const l = await call('/pointshub/me/ledger?size=3', { member: true });
+    recentFlows.value = l.items || [];
+  } catch (e) { /* 保留上次缓存，接口异常不闪空 */ }
 });
 function fmt(n) { return n > 0 ? '+' + n : String(n); }
 </script>

@@ -1,19 +1,20 @@
 <script setup>
-import { ref, onMounted } from 'vue';
-import { call, setMemberToken, serverLogout } from '../../api.js';
+import { onMounted } from 'vue';
+import { setMemberToken, serverLogout } from '../../api.js';
 import Icon from '../../components/Icon.vue';
 import MemberLayout from './MemberLayout.vue';
 import { loadTheme } from '../../theme.js';
 import AppearancePrefs from '../../components/AppearancePrefs.vue';
-import { info } from './store.js';
+import { info, memberMe, loadMemberMe, resetMemberCache } from './store.js';
 import { currentVersion } from '../../updates.js';
 import { useRouter } from 'vue-router';
 const r = useRouter();
-const me = ref(null);
-onMounted(async () => { me.value = await call('/pointshub/me', { member: true }); });
+const me = memberMe;
+onMounted(() => { loadMemberMe().catch(() => {}); });
 async function logout() {
   // 网关域上成员会话是 Cookie，退出必须让服务端一起清掉。
   await serverLogout();
+  resetMemberCache();
   setMemberToken('');
   // 退出后个人偏好立即失效，回到系统默认外观，避免下一位登录者看到上一位的主题。
   await loadTheme(true);

@@ -36,27 +36,33 @@ export const updateBannerVisible = computed(() => hasUpdate.value && (updateInfo
 export const canApply = computed(() => updateInfo.value?.can_apply === true);
 
 let refreshing = null;
+let lastRefreshAt = 0;
+let versionAt = 0;
 let pollTimer = 0;
 let pollBusy = false;
 let pollCount = 0;
 let startVersion = '';
 
-export async function loadAppVersion() {
+export async function loadAppVersion(force = false) {
+  if (!force && appVersion.value && Date.now() - versionAt < 60000) return;
   try {
     const d = await call('/version', { quiet: true });
     if (d && d.version) appVersion.value = String(d.version);
     if (d && d.servicePort) applyServicePort(d.servicePort);
+    versionAt = Date.now();
   } catch (e) { /* 版本读取失败不挡页面 */ }
 }
 
 export async function refreshUpdate(force = false) {
   if (refreshing) return refreshing;
+  if (!force && updateInfo.value && Date.now() - lastRefreshAt < 60000) return updateInfo.value;
   updateChecking.value = true;
   updateError.value = '';
   refreshing = (async () => {
     try {
       const d = await call('/pointshub/admin/update/status' + (force ? '?force=1' : ''), { admin: true, quiet: true });
       updateInfo.value = d;
+      lastRefreshAt = Date.now();
       if (d && d.current) appVersion.value = String(d.current);
       if (d && d.apply && d.apply.running) resumeApplyPoll();
       return d;

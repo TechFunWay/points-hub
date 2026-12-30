@@ -3,12 +3,19 @@
 // 2. 外壳组件复用同一份资料渲染左侧菜单，首帧就只生成有权限的菜单项，避免菜单闪入再消失。
 import { adminToken, peek } from '../api.js';
 
-let cached = null; // { token, profile }
+let cached = null; // { token, profile, at }
 let inflight = null; // { token, promise }
 
 export function clearAdminProfileCache() {
   cached = null;
   inflight = null;
+}
+
+// 权限资料超过这个时长后，在路由切换完成后后台刷新，不阻塞本次切换。
+export function adminProfileStale(maxAgeMs = 60000) {
+  const token = adminToken();
+  if (!token || !cached || cached.token !== token) return true;
+  return Date.now() - cached.at > maxAgeMs;
 }
 
 export function getCachedAdminProfile() {
@@ -31,7 +38,7 @@ export async function loadAdminProfile({ force = false } = {}) {
   const token = adminToken();
   if (!token) return { status: 401, profile: null };
   if (!force && cached && cached.token === token) return { status: 200, profile: cached.profile };
-  if (!force && inflight && inflight.token === token) return inflight.promise;
+  if (inflight && inflight.token === token) return inflight.promise;
 
   const entry = { token, promise: null };
   entry.promise = (async () => {
@@ -40,7 +47,7 @@ export async function loadAdminProfile({ force = false } = {}) {
     if (!res) return { status: 0, profile: null };
     if (res.status === 401) return { status: 401, profile: null };
     const profile = res.status === 200 && res.data && res.data.code === 0 ? (res.data.data || null) : null;
-    if (profile && adminToken() === token) cached = { token, profile };
+    if (profile && adminToken() === token) cached = { token, profile, at: Date.now() };
     return { status: res.status, profile };
   })();
   inflight = entry;

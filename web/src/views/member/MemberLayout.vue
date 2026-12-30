@@ -2,9 +2,9 @@
 import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../../components/Icon.vue';
-import { call, setMemberToken, serverLogout } from '../../api.js';
+import { setMemberToken, serverLogout } from '../../api.js';
 import { currentMode, setMode } from '../../theme.js';
-import { info, memberMe, loadMemberMe } from './store.js';
+import { info, memberMe, loadMemberMe, loadTemplate, resetMemberCache } from './store.js';
 import { siteName, applySiteName } from '../../site.js';
 
 const route = useRoute(); const r = useRouter();
@@ -18,12 +18,14 @@ const navs = [
   { p: '/m/mine', n: '个人设置', t: '我的', i: 'user' },
 ];
 watch(() => route.fullPath, () => { if (mainEl.value) mainEl.value.scrollTop = 0; });
-onMounted(async () => {
-  try { await loadMemberMe(); } catch (e) {}
-  try { const t = await call('/pointshub/public/template'); info.value = Object.assign({}, info.value, t); applySiteName(t.site_name); } catch (e) {}
+onMounted(() => {
+  // 资料与文案模板并行加载；切页时直接命中 store 缓存，不重复发请求。
+  loadMemberMe().catch(() => {});
+  loadTemplate().then((t) => applySiteName(t.site_name)).catch(() => {});
 });
 async function logout() {
   await serverLogout();
+  resetMemberCache();
   setMemberToken(''); r.replace('/');
 }
 </script>

@@ -6,6 +6,7 @@ import SupportEntry from '../../components/SupportEntry.vue';
 import UpdateDialog from '../../components/UpdateDialog.vue';
 import { setAdminToken, call, serverLogout } from '../../api.js';
 import { loadAdminProfile, getCachedAdminProfile, adminHasPerm, clearAdminProfileCache } from '../../utils/adminProfile.js';
+import { getAdminShellCache, setAdminShellCache, clearAdminShellCache } from '../../utils/adminShellCache.js';
 import { currentMode, setMode } from '../../theme.js';
 import { siteName, applySiteName } from '../../site.js';
 import { terms, applyTerms } from '../../terms.js';
@@ -71,18 +72,29 @@ const roleName = computed(() => (me.value.role === 'super' ? '超级管理员' :
 const initial = computed(() => String(me.value.name || '管').trim().charAt(0));
 
 onMounted(async () => {
-  // 路由守卫已校验并缓存过资料：这里同步拿到后只需在异常情况下兜底刷新，菜单首帧即按权限渲染。
+  // 路由守卫已缓存过资料：同步首帧渲染有权限菜单，不再等待网络。
+  const cachedShell = getAdminShellCache();
+  if (cachedShell) {
+    pending.value = cachedShell.pending || 0;
+    if (cachedShell.meta) { applySiteName(cachedShell.meta.site_name); applyTerms(cachedShell.meta.terms); }
+  }
   try {
     const { status, profile } = await loadAdminProfile();
     if (status === 200 && profile) me.value = profile;
   } catch (e) {}
   meReady.value = true;
-  try { const d = await call('/pointshub/admin/redemptions?status=pending&size=1', { admin: true, quiet: true }); pending.value = d.total || 0; } catch (e) {}
-  try {
-    const s = await call('/pointshub/admin/system-configs', { admin: true, quiet: true });
-    applySiteName(s.site_name);
-    applyTerms(s.terms);
-  } catch (e) {}
+  if (!cachedShell) {
+    const [pendingRes, configRes] = await Promise.all([
+      call('/pointshub/admin/redemptions?status=pending&size=1', { admin: true, quiet: true }).catch(() => null),
+      call('/pointshub/admin/system-configs', { admin: true, quiet: true }).catch(() => null),
+    ]);
+    if (pendingRes) pending.value = pendingRes.total || 0;
+    if (configRes) {
+      applySiteName(configRes.site_name);
+      applyTerms(configRes.terms);
+    }
+    if (pendingRes || configRes) setAdminShellCache(pending.value, configRes);
+  }
   loadAppVersion();
   refreshUpdate(false);
 });
@@ -90,6 +102,7 @@ async function logout() {
   // 先让服务端清掉网关域会话 Cookie，再清本地令牌；顺序反了会把清除请求也丢掉。
   await serverLogout();
   clearAdminProfileCache();
+  clearAdminShellCache();
   setAdminToken(''); r.replace('/a/login');
 }
 function close() { drawer.value = false; }

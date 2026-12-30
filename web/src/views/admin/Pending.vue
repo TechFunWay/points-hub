@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { call, setAdminToken, serverLogout } from '../../api.js';
 import { clearAdminProfileCache } from '../../utils/adminProfile.js';
+import { clearAdminShellCache } from '../../utils/adminShellCache.js';
 
 const r = useRouter();
 const busy = ref(false);
@@ -19,6 +20,7 @@ async function retry() {
 async function logout() {
   await serverLogout();
   clearAdminProfileCache();
+  clearAdminShellCache();
   setAdminToken('');
   r.replace('/a/login');
 }

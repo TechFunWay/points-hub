@@ -2,7 +2,7 @@ import { createRouter, createWebHashHistory } from 'vue-router';
 import { memberToken, adminToken, setAdminToken } from './api.js';
 import { saveAdminAfterLogin } from './utils/afterLogin.js';
 import { loadTheme, theme } from './theme.js';
-import { loadAdminProfile, adminHasPerm, clearAdminProfileCache } from './utils/adminProfile.js';
+import { loadAdminProfile, adminHasPerm, adminProfileStale, clearAdminProfileCache } from './utils/adminProfile.js';
 import MLogin from './views/member/Login.vue';
 import MQuery from './views/member/Query.vue';
 import MForgot from './views/member/Forgot.vue';
@@ -83,8 +83,10 @@ router.beforeEach(async (to) => {
   if (to.meta.admin && !adminToken()) { saveAdminAfterLogin(to.fullPath); return '/a/login'; }
   // 所有管理页进入前先校验权限：无权限账号不渲染目标页面；知道地址直接访问也一律送回数据概览，
   // 无任何后台权限的账号送回等待授权页。资料同时供外壳菜单首帧渲染，避免菜单闪现。
+  // 切页只读当前 token 的内存缓存，避免每次点菜单都等一次 /admin/profile 网络请求；
+  // 首次进入或缓存过期时后台刷新，权限变更在下一次导航/刷新生效（接口侧仍逐次校验）。
   if (to.meta.admin) {
-    const { status, profile } = await loadAdminProfile({ force: true });
+    const { status, profile } = await loadAdminProfile();
     if (status === 401) {
       setAdminToken('');
       clearAdminProfileCache();
@@ -98,6 +100,14 @@ router.beforeEach(async (to) => {
     if (to.path === '/a/pending') return '/a/overview';
     if (to.meta.superOnly && profile.role !== 'super') return '/a/overview';
     if (to.meta.perm && !adminHasPerm(profile, to.meta.perm)) return '/a/overview';
+    if (adminProfileStale()) {
+      loadAdminProfile({ force: true }).then((res) => {
+        if (res.status === 401) {
+          setAdminToken('');
+          clearAdminProfileCache();
+        }
+      }).catch(() => {});
+    }
   }
 });
 // 外观偏好跟登录账号走：进入成员端/管理端时按对应身份重新解析主题；回到登录页时清掉上一位用户的个人偏好。
